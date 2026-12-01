@@ -73,9 +73,11 @@ export function AuthCallbackPage() {
       clearTimeout(timeoutId);
 
       // Record customer login timestamp via RPC
-      try {
-        supabase.rpc('record_customer_login').catch(() => {});
-      } catch {}
+      (async () => {
+        try {
+          await supabase.rpc('record_customer_login');
+        } catch {}
+      })();
 
       // Clean URL: remove code/auth parameters
       try {

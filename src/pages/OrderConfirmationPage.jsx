@@ -6,6 +6,7 @@ import { groupOrderItems, CompactComboComponentList } from '../components/cart/O
 import { store } from '../config/store';
 import { policies, getDeliveryLine } from '../config/policies';
 import { supabase } from '../lib/supabase';
+import { fetchConfirmedOrder } from '../lib/checkout';
 import { setPageMeta } from '../lib/seo';
 
 // Lazy-load the scene for performance & bundle splitting
@@ -85,6 +86,26 @@ export function OrderConfirmationPage() {
 
     async function verifyServerOrder() {
       try {
+        // First try secure server-side endpoint
+        try {
+          const verifiedOrder = await fetchConfirmedOrder({
+            orderId,
+            orderNumber,
+            phone: customerPhone,
+          });
+
+          if (verifiedOrder && isMounted) {
+            setServerPaymentStatus(verifiedOrder.payment_status || 'PAID');
+            setLiveOrderStatus(verifiedOrder.order_status || 'CONFIRMED');
+            if (Array.isArray(verifiedOrder.items) && verifiedOrder.items.length > 0) {
+              setServerItems(verifiedOrder.items);
+            }
+            return;
+          }
+        } catch (apiErr) {
+          // If unauthenticated or endpoint error, proceed to fallback query
+        }
+
         let query = supabase.from('online_orders').select('*, online_order_items(*)');
         if (orderId) {
           query = query.eq('id', orderId);
@@ -330,32 +351,43 @@ export function OrderConfirmationPage() {
           </div>
 
           {/* Order Number & Copy Button */}
-          <div className="bg-white border border-[#E5E5E3] rounded-[6px] p-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[12px] text-[#737373]">Order reference</p>
-              <p className="text-[16px] font-bold text-[#141414] tracking-wide tabular-nums">
-                {orderNumber}
-              </p>
+          <div className="bg-white border border-[#E5E5E3] rounded-[6px] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[12px] text-[#737373]">Order reference</p>
+                <p className="text-[16px] font-bold text-[#141414] tracking-wide tabular-nums">
+                  {orderNumber}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-[#E5E5E3] hover:border-[#141414] bg-[#FAFAF9] hover:bg-white text-[12px] font-medium text-[#141414] transition-colors cursor-pointer select-none"
+                aria-label="Copy order reference number"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="text-emerald-700 font-semibold">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-[#6B6B6B]" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-[#E5E5E3] hover:border-[#141414] bg-[#FAFAF9] hover:bg-white text-[12px] font-medium text-[#141414] transition-colors cursor-pointer select-none"
-              aria-label="Copy order reference number"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  <span className="text-emerald-700 font-semibold">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5 text-[#6B6B6B]" />
-                  <span>Copy</span>
-                </>
-              )}
-            </button>
+            {(order?.payment_reference || order?.razorpay_payment_id) && (
+              <div className="pt-2 border-t border-[#E5E5E3] flex items-center justify-between text-[12px]">
+                <span className="text-[#737373]">Payment reference</span>
+                <span className="font-mono text-[#141414] text-[11px] truncate max-w-[200px]" title={order.payment_reference || order.razorpay_payment_id}>
+                  {order.payment_reference || order.razorpay_payment_id}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Primary Action Buttons */}

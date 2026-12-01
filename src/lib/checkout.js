@@ -20,6 +20,125 @@ export const ORDER_STATUS_STEPS = [
   'Delivered',
 ];
 
+async function getClientAuthHeaders() {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data?.session?.access_token) {
+      return { Authorization: `Bearer ${data.session.access_token}` };
+    }
+  } catch (e) {
+    // guest user
+  }
+  return {};
+}
+
+/**
+ * Loads the official Razorpay Checkout.js script dynamically if not already on window.
+ */
+export function loadRazorpayScript() {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') return resolve(false);
+    if (window.Razorpay) return resolve(true);
+
+    const existingScript = document.getElementById('razorpay-checkout-js');
+    if (existingScript) {
+      existingScript.addEventListener('load', () => resolve(true));
+      existingScript.addEventListener('error', () => resolve(false));
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = 'razorpay-checkout-js';
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
+/**
+ * Calls backend POST /api/razorpay/create-order to validate cart, compute prices server-side,
+ * insert internal order and create Razorpay order.
+ * Forwards current Supabase session token when authenticated.
+ */
+export async function createRazorpayCheckoutOrder(orderPayload) {
+  const authHeaders = await getClientAuthHeaders();
+  const response = await fetch('/api/razorpay/create-order', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(orderPayload),
+  });
+
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || 'Failed to initialize payment with Razorpay.');
+  }
+
+  return data;
+}
+
+/**
+ * Calls backend POST /api/razorpay/verify-payment to securely verify signature,
+ * confirm payment with Razorpay server-side API, mark order PAID and deduct stock.
+ * Forwards current Supabase session token when authenticated.
+ */
+export async function verifyRazorpayPayment(paymentDetails) {
+  const authHeaders = await getClientAuthHeaders();
+  const response = await fetch('/api/razorpay/verify-payment', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(paymentDetails),
+  });
+
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || 'Payment verification failed on server.');
+  }
+
+  // Hydrate local storage with the verified order so it immediately appears in My Orders
+  if (data.order && typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function') {
+    try {
+      const existingOrders = JSON.parse(window.localStorage.getItem(LOCAL_STORAGE_ORDERS_KEY) || '[]');
+      const filtered = existingOrders.filter((o) => o.id !== data.order.id && o.orderId !== data.order.orderId);
+      filtered.unshift(data.order);
+      window.localStorage.setItem(LOCAL_STORAGE_ORDERS_KEY, JSON.stringify(filtered));
+    } catch (e) {
+      console.warn('Could not save verified order to localStorage:', e);
+    }
+  }
+
+  return data;
+}
+
+/**
+ * Secure order lookup helper used by OrderConfirmation and tracking.
+ */
+export async function fetchConfirmedOrder({ orderId, orderNumber, phone }) {
+  const authHeaders = await getClientAuthHeaders();
+  const response = await fetch('/api/orders/lookup', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({ orderId, orderNumber, phone }),
+  });
+
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || 'Could not retrieve verified order details.');
+  }
+
+  return data.order;
+}
+
 export function mapDbStatusToDisplay(dbStatus, paymentStatus) {
   const s = (dbStatus || '').toUpperCase();
   if (s === 'CANCELLED') return 'Cancelled';
@@ -504,118 +623,72 @@ export async function trackOrder(orderId, phone) {
     };
   }
 
-  // 1. Query Supabase online_orders table live
+  // 1. Query secure server-side endpoint /api/orders/lookup
   try {
-    let query = supabase
-      .from('online_orders')
-      .select('*, online_order_items(*)')
-      .order('created_at', { ascending: false });
-
-    query = query.or(
-      `order_number.ilike.%${cleanOrderId}%,id.eq.${cleanOrderId.length === 36 ? cleanOrderId : '00000000-0000-0000-0000-000000000000'},payment_reference.ilike.%${cleanOrderId}%`
-    );
-
-    const { data: dbOrders, error: dbErr } = await query;
-
-    if (!dbErr && dbOrders && dbOrders.length > 0) {
-      let matched = dbOrders[0];
-      if (cleanPhone) {
-        const found = dbOrders.find((o) => {
-          const ordPhone = (o.customer_phone || '').replace(/\D/g, '');
-          return ordPhone.includes(cleanPhone) || cleanPhone.includes(ordPhone);
-        });
-        if (found) matched = found;
-      }
-
-      const displayStatus = mapDbStatusToDisplay(matched.order_status, matched.payment_status);
-
-      let trackingNumber = matched.tracking_number || null;
-      let courierName = matched.courier_name || null;
-      if (!trackingNumber && matched.notes) {
-        const trkMatch = matched.notes.match(/Tracking:\s*([^)\s·]+)/i);
-        const courMatch = matched.notes.match(/Dispatched via\s+([^(]+)/i);
-        if (trkMatch) trackingNumber = trkMatch[1].trim();
-        if (courMatch) courierName = courMatch[1].trim();
-      }
-
-      const items = (matched.online_order_items || []).map((it) => {
-        const rawModel = it.mobile_model || it.selected_model || null;
-        const model = (rawModel && typeof rawModel === 'string' && rawModel.trim().toLowerCase() !== 'universal') ? rawModel.trim() : null;
-        return {
-          name: it.product_name,
-          selected_model: model,
-          mobile_model: model,
-          quantity: it.quantity,
-          price: Number(it.unit_price || 0),
-          color: it.selected_color || null,
-        };
-      });
-
-      const liveOrder = {
-        id: matched.id,
-        orderId: matched.order_number,
-        order_number: matched.order_number,
-        createdAt: matched.created_at,
-        status: displayStatus,
-        order_status: matched.order_status,
-        payment_status: matched.payment_status,
-        payment_reference: matched.payment_reference,
-        tracking_number: trackingNumber,
-        courier_name: courierName,
-        cancelled_reason: matched.cancelled_reason || null,
-        refund_status: matched.refund_status || null,
-        items,
-        subtotal: Number(matched.subtotal || 0),
-        shippingFee: Number(matched.shipping_amount || 0),
-        total: Number(matched.grand_total || 0),
-        contact: {
-          name: matched.customer_name,
-          phone: matched.customer_phone,
-          email: matched.customer_email,
-        },
-        shipping_state: matched.shipping_state || (matched.shipping_address?.includes('Tamil Nadu') ? 'Tamil Nadu' : null),
-        delivery: {
-          address: matched.shipping_address,
-          state: matched.shipping_state || null,
-        },
-      };
-
-      return {
-        success: true,
-        order: liveOrder,
-        status: displayStatus,
-        allSteps: ORDER_STATUS_STEPS,
-      };
-    }
-  } catch (err) {
-    console.warn('Supabase order tracking error:', err);
-  }
-
-  // 2. Fallback to localStorage
-  try {
-    const existingOrders = JSON.parse(localStorage.getItem(LOCAL_STORAGE_ORDERS_KEY) || '[]');
-    const localOrder = existingOrders.find((o) => {
-      const idMatch = (o.orderId || o.order_number || '').toUpperCase() === cleanOrderId.toUpperCase();
-      if (!idMatch) return false;
-      if (!cleanPhone) return true;
-      const orderPhone = (o.contact?.phone || '').replace(/\D/g, '');
-      return orderPhone.includes(cleanPhone);
+    const authHeaders = await getClientAuthHeaders();
+    const res = await fetch('/api/orders/lookup', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
+      body: JSON.stringify({
+        orderNumber: cleanOrderId,
+        orderId: cleanOrderId,
+        phone: cleanPhone,
+      }),
     });
 
-    if (localOrder) {
+    const data = await res.json();
+    if (res.ok && data.success && data.order) {
+      const ord = data.order;
+      const displayStatus = mapDbStatusToDisplay(ord.order_status || ord.status, ord.payment_status);
       return {
         success: true,
-        order: localOrder,
-        status: localOrder.status || 'Payment received',
+        order: {
+          ...ord,
+          status: displayStatus,
+        },
+        status: displayStatus,
         allSteps: ORDER_STATUS_STEPS,
       };
+    } else if (data.error && data.error.includes('Phone number verification')) {
+      return {
+        success: false,
+        message: data.error,
+      };
     }
-  } catch (e) {
-    console.warn('Error reading local orders:', e);
+  } catch (apiErr) {
+    console.warn('API order lookup error:', apiErr.message);
+  }
+
+  // 2. Fallback to localStorage cache for recently placed orders on this device
+  if (typeof window !== 'undefined') {
+    try {
+      const existingOrders = JSON.parse(localStorage.getItem(LOCAL_STORAGE_ORDERS_KEY) || '[]');
+      const localOrder = existingOrders.find((o) => {
+        const idMatch = (o.orderId || o.order_number || '').toUpperCase() === cleanOrderId.toUpperCase();
+        if (!idMatch) return false;
+        if (!cleanPhone) return true;
+        const orderPhone = (o.contact?.phone || o.customer_phone || '').replace(/\D/g, '');
+        return orderPhone.includes(cleanPhone) || cleanPhone.includes(orderPhone);
+      });
+
+      if (localOrder) {
+        return {
+          success: true,
+          order: localOrder,
+          status: localOrder.status || 'Payment received',
+          allSteps: ORDER_STATUS_STEPS,
+        };
+      }
+    } catch (e) {
+      console.warn('Error reading local orders:', e);
+    }
   }
 
   return {
     success: false,
-    message: 'No order found with this order number and phone.',
+    message: 'No order found with this order number and phone number.',
   };
 }

@@ -263,11 +263,21 @@ export function HeroFirstScreen() {
             {slides.map((slide, idx) => {
               const isVideo = slide.type === 'video' || Boolean(slide.video);
               const destination = rewriteHeroLinkUrl(slide.link_url || slide.link || '/cases');
+              const isExternal = /^https?:\/\//i.test(destination);
+              const SlideLink = isExternal ? 'a' : Link;
+              const slideLinkProps = isExternal
+                ? { href: destination, target: '_blank', rel: 'noopener noreferrer' }
+                : { to: destination };
 
               return (
-                <div
+                <SlideLink
                   key={slide.id || idx}
-                  className="w-full h-full shrink-0 relative bg-neutral-900 block"
+                  {...slideLinkProps}
+                  onClick={(e) => {
+                    if (isSwipingRef.current) e.preventDefault();
+                  }}
+                  aria-label={slide.tag ? `${slide.tag} — ${getHeroButtonText(destination)}` : getHeroButtonText(destination)}
+                  className="w-full h-full shrink-0 relative bg-neutral-900 block cursor-pointer"
                 >
                   {isVideo ? (
                     <video
@@ -302,7 +312,7 @@ export function HeroFirstScreen() {
                     className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none"
                     aria-hidden="true"
                   />
-                </div>
+                </SlideLink>
               );
             })}
           </div>
@@ -312,7 +322,7 @@ export function HeroFirstScreen() {
               Headline (DM Serif Display), tag_subtitle as one line, one button
               ───────────────────────────────────────────────────────────────── */}
           <div className="absolute inset-0 z-20 pointer-events-none flex flex-col justify-center">
-            <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8 pointer-events-auto">
+            <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8 pointer-events-none">
               <div className="max-w-xl text-left space-y-1.5 sm:space-y-2">
                 {currentSlide.tag && (
                   <h1 className="text-white text-[28px] sm:text-[38px] lg:text-[44px] font-semibold tracking-[-0.025em] leading-[1.1] drop-shadow-md">
@@ -325,12 +335,23 @@ export function HeroFirstScreen() {
                   </p>
                 )}
                 <div className="pt-2">
-                  <Link
-                    to={rewrittenLink}
-                    className="inline-flex items-center justify-center px-6 py-2.5 sm:py-3 bg-[#141414] hover:bg-black text-white text-[13px] sm:text-[14px] font-semibold rounded-[6px] transition-colors shadow-md cursor-pointer border border-white/10"
-                  >
-                    {getHeroButtonText(rewrittenLink)}
-                  </Link>
+                  {/^https?:\/\//i.test(rewrittenLink) ? (
+                    <a
+                      href={rewrittenLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="pointer-events-auto inline-flex items-center justify-center px-6 py-2.5 sm:py-3 bg-[#141414] hover:bg-black text-white text-[13px] sm:text-[14px] font-semibold rounded-[6px] transition-colors shadow-md cursor-pointer border border-white/10"
+                    >
+                      {getHeroButtonText(rewrittenLink)}
+                    </a>
+                  ) : (
+                    <Link
+                      to={rewrittenLink}
+                      className="pointer-events-auto inline-flex items-center justify-center px-6 py-2.5 sm:py-3 bg-[#141414] hover:bg-black text-white text-[13px] sm:text-[14px] font-semibold rounded-[6px] transition-colors shadow-md cursor-pointer border border-white/10"
+                    >
+                      {getHeroButtonText(rewrittenLink)}
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>

@@ -176,6 +176,7 @@ export function AdminHeroTab() {
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [showAddModal, setShowAddModal] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isSyncing, setIsSyncing] = useState(true);
 
@@ -329,11 +330,18 @@ export function AdminHeroTab() {
 
   const handleSaveAll = async (updatedSlides) => {
     setSlides(updatedSlides);
+    setSaveError(null);
+    setSavedSuccess(false);
     setIsSaving(true);
-    await saveHeroSlides(updatedSlides);
-    setIsSaving(false);
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
+    try {
+      await saveHeroSlides(updatedSlides);
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 2500);
+    } catch (err) {
+      setSaveError(err?.message || 'Failed to save hero slides to database.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleMoveUp = (index) => {
@@ -376,12 +384,19 @@ export function AdminHeroTab() {
   const handleResetDefaults = async () => {
     if (window.confirm('Reset hero slides back to default storefront slides (0 slides)? This will clear the slides in the database.')) {
       setIsSaving(true);
-      const defaults = await resetHeroSlides();
-      setSlides(defaults);
-      setIsSaving(false);
-      setActiveSlideIndex(0);
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2500);
+      setSaveError(null);
+      setSavedSuccess(false);
+      try {
+        const defaults = await resetHeroSlides();
+        setSlides(defaults);
+        setActiveSlideIndex(0);
+        setSavedSuccess(true);
+        setTimeout(() => setSavedSuccess(false), 2500);
+      } catch (err) {
+        setSaveError(err?.message || 'Failed to reset hero slides in database.');
+      } finally {
+        setIsSaving(false);
+      }
     }
   };
 
@@ -487,6 +502,13 @@ export function AdminHeroTab() {
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-[6px] text-[12px] font-semibold animate-fade-in">
               <Check className="w-3.5 h-3.5 text-emerald-600" />
               <span>Saved to database & storefront!</span>
+            </div>
+          )}
+
+          {saveError && !isSaving && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 border border-red-200 text-red-700 rounded-[6px] text-[12px] font-semibold animate-fade-in">
+              <AlertCircle className="w-3.5 h-3.5 text-red-600" />
+              <span>{saveError}</span>
             </div>
           )}
 

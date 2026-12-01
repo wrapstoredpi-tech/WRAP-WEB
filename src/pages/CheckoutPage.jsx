@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronDown, ArrowLeft, Lock, X, ShieldCheck, Truck, Check } from 'lucide-react';
+import { ChevronDown, ArrowLeft, Lock, X, ShieldCheck, Truck, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { useCart, useHydratedCart } from '../context/CartContext';
 import { useProductsContext } from '../context/ProductsContext';
 import { useAuth } from '../context/AuthContext';
 import { AuthForm } from '../components/auth/AuthForm';
-import { submitOrder } from '../lib/checkout';
+import {
+  loadRazorpayScript,
+  createRazorpayCheckoutOrder,
+  verifyRazorpayPayment,
+} from '../lib/checkout';
 import { formatINR } from '../lib/currency';
 import { policies, INDIAN_STATES, getShippingFee, getCourierPartner } from '../config/policies';
 import { setPageMeta } from '../lib/seo';
@@ -68,6 +72,8 @@ export function CheckoutPage() {
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [paymentError, setPaymentError] = useState(null);
   const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const { user, customerProfile } = useAuth();
@@ -169,6 +175,8 @@ export function CheckoutPage() {
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
+    setPaymentError(null);
+
     if (items.length === 0) {
       navigate('/cart');
       return;
@@ -190,6 +198,15 @@ export function CheckoutPage() {
     setIsSubmitting(true);
 
     try {
+      // 1. Ensure Razorpay Checkout SDK is ready
+      const isLoaded = await loadRazorpayScript();
+      if (!isLoaded || typeof window.Razorpay === 'undefined') {
+        throw new Error(
+          'Unable to load Razorpay checkout SDK. Please verify your connection or disable ad blockers and try again.'
+        );
+      }
+
+      // 2. Prepare checkout payload for server-side verification and calculation
       const orderPayload = {
         contact: {
           name: fields.name.trim(),
@@ -207,14 +224,16 @@ export function CheckoutPage() {
         courier_partner: currentCourier,
         items: items.map((line) => ({
           productId: line.product.id,
+          id: line.product.id,
           name: line.product.name,
           mobile_model: (line.selected_model && line.selected_model.toLowerCase() !== 'universal') ? line.selected_model : null,
           selected_model: (line.selected_model && line.selected_model.toLowerCase() !== 'universal') ? line.selected_model : null,
           color: line.selected_color,
+          selected_color: line.selected_color,
           price: line.product.selling_price,
           quantity: line.quantity,
           image: line.product.image_url,
-          is_combo: line.product.is_combo || false,
+          is_combo: Boolean(line.product.is_combo || line.is_combo),
           combo_items: line.components || line.product.combo_items || [],
           product: line.product,
         })),
@@ -222,15 +241,124 @@ export function CheckoutPage() {
         total: checkoutTotal,
       };
 
-      const result = await submitOrder(orderPayload);
+      // 3. Create server-side order with Razorpay Orders API
+      const checkoutSession = await createRazorpayCheckoutOrder(orderPayload);
 
-      if (result.success) {
-        clearCart();
-        navigate('/order-confirmation', { state: { order: result.order } });
+      if (!checkoutSession || !checkoutSession.razorpayOrderId) {
+        throw new Error('Failed to initialize Razorpay checkout session.');
       }
+
+      // 4. Configure Razorpay Standard Checkout modal
+      const options = {
+        key: checkoutSession.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
+        amount: checkoutSession.amount,
+        currency: checkoutSession.currency || 'INR',
+        name: 'WrapStore',
+        description: `Order ${checkoutSession.orderNumber}`,
+        image: '/favicon.ico',
+        order_id: checkoutSession.razorpayOrderId,
+        prefill: {
+          name: fields.name.trim(),
+          email: fields.email.trim() || undefined,
+          contact: fields.phone.trim(),
+        },
+        notes: {
+          internal_order_id: checkoutSession.orderId,
+          order_number: checkoutSession.orderNumber,
+        },
+        theme: {
+          color: '#141414',
+        },
+        modal: {
+          backdropclose: false,
+          escape: false,
+          handleback: true,
+          ondismiss: function () {
+            setIsSubmitting(false);
+            setPaymentError('Payment window was closed. Your items are safe in your bag — click Pay to retry when ready.');
+          },
+        },
+        handler: async function (response) {
+          setIsVerifying(true);
+          setPaymentError(null);
+
+          try {
+            const verifyRes = await verifyRazorpayPayment({
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_signature: response.razorpay_signature,
+              order_id: checkoutSession.orderId,
+              orderId: checkoutSession.orderId,
+              orderNumber: checkoutSession.orderNumber,
+            });
+
+            if (verifyRes.success) {
+              clearCart();
+              navigate('/order-confirmation', {
+                state: {
+                  order: verifyRes.order || {
+                    id: checkoutSession.orderId,
+                    orderId: checkoutSession.orderNumber,
+                    order_number: checkoutSession.orderNumber,
+                    payment_reference: response.razorpay_payment_id,
+                    razorpay_payment_id: response.razorpay_payment_id,
+                    payment_status: 'PAID',
+                    order_status: 'CONFIRMED',
+                    subtotal: checkoutSession.subtotal,
+                    shippingFee: checkoutSession.shippingFee,
+                    total: checkoutSession.total,
+                    items: items.map((l) => ({
+                      product_name: l.product.name,
+                      name: l.product.name,
+                      quantity: l.quantity,
+                      unit_price: l.product.selling_price,
+                      price: l.product.selling_price,
+                      color: l.selected_color,
+                      selected_model: l.selected_model,
+                    })),
+                    delivery: {
+                      address: fields.address.trim(),
+                      city: fields.city.trim(),
+                      state: fields.state.trim() || 'Tamil Nadu',
+                      pincode: fields.pincode.trim(),
+                    },
+                    contact: {
+                      name: fields.name.trim(),
+                      phone: fields.phone.trim(),
+                      email: fields.email.trim(),
+                    },
+                  },
+                },
+              });
+            } else {
+              setPaymentError(verifyRes.error || 'Payment verification failed on server. Please contact support.');
+            }
+          } catch (verifyErr) {
+            console.error('Payment verification error:', verifyErr);
+            setPaymentError(
+              verifyErr.message || 'Payment could not be verified. If amount was debited, it will be refunded or linked within 24h.'
+            );
+          } finally {
+            setIsVerifying(false);
+            setIsSubmitting(false);
+          }
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+
+      rzp.on('payment.failed', function (failedResponse) {
+        console.error('Razorpay payment failed:', failedResponse.error);
+        const desc = failedResponse.error?.description || 'Payment was declined by bank or card issuer.';
+        const reason = failedResponse.error?.reason ? ` (${failedResponse.error.reason})` : '';
+        setPaymentError(`Payment failed: ${desc}${reason}. You can retry with UPI, another card, or Net Banking.`);
+        setIsSubmitting(false);
+      });
+
+      rzp.open();
     } catch (err) {
       console.error('Checkout error:', err);
-    } finally {
+      setPaymentError(err.message || 'An unexpected error occurred while connecting to Razorpay.');
       setIsSubmitting(false);
     }
   };
@@ -663,6 +791,36 @@ export function CheckoutPage() {
                 </div>
               </div>
 
+              {/* Payment Error Alert */}
+              {paymentError && (
+                <div className="p-3.5 bg-red-50 border border-red-200 rounded-[6px] text-[13px] text-red-800 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="font-semibold">Payment not completed</p>
+                    <p className="text-[12px] text-red-700 mt-0.5">{paymentError}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentError(null)}
+                    className="text-red-500 hover:text-red-800 p-0.5"
+                    aria-label="Dismiss message"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Payment Verification Banner */}
+              {isVerifying && (
+                <div className="p-3.5 bg-[#F4F3F0] border border-[#141414] rounded-[6px] text-[13px] text-[#141414] flex items-center gap-2.5">
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0 text-[#141414]" />
+                  <div>
+                    <p className="font-semibold">Verifying your payment securely...</p>
+                    <p className="text-[11px] text-[#6B6B6B]">Please do not refresh or close this tab.</p>
+                  </div>
+                </div>
+              )}
+
               <p className="text-[12px] text-[#6B6B6B] leading-relaxed pt-2">
                 By placing this order you agree to our{' '}
                 <Link to="/returns-and-refunds" className="text-[#B0521F] hover:underline font-medium">
@@ -675,15 +833,25 @@ export function CheckoutPage() {
               <div className="pt-2 hidden lg:block">
                 <button
                   type="submit"
-                  disabled={isSubmitting || items.length === 0}
+                  disabled={isSubmitting || isVerifying || items.length === 0}
                   className="w-full h-[48px] px-6 bg-[#141414] hover:bg-black text-white text-[15px] font-semibold rounded-[6px] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
                 >
-                  <Lock className="w-4 h-4" />
-                  <span>
-                    {isSubmitting
-                      ? 'Connecting to Razorpay...'
-                      : `Pay ${formatINR(checkoutTotal)} securely`}
-                  </span>
+                  {isVerifying ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Verifying payment...</span>
+                    </>
+                  ) : isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Connecting to Razorpay...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>Pay {formatINR(checkoutTotal)} securely</span>
+                    </>
+                  )}
                 </button>
               </div>
             </section>
@@ -820,8 +988,21 @@ export function CheckoutPage() {
         {/* Mobile Sticky Action Bar (< lg) */}
         <aside
           aria-label="Checkout action bar"
-          className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E5E3] p-3.5 pb-[calc(14px+env(safe-area-inset-bottom))] lg:hidden shadow-lg select-none"
+          className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E5E3] p-3.5 pb-[calc(14px+env(safe-area-inset-bottom))] lg:hidden shadow-lg select-none space-y-2"
         >
+          {paymentError && (
+            <div className="p-2 bg-red-50 border border-red-200 rounded-[4px] text-[11px] text-red-800 flex items-center justify-between gap-2">
+              <span className="truncate">{paymentError}</span>
+              <button
+                type="button"
+                onClick={() => setPaymentError(null)}
+                className="text-red-600 hover:text-red-900 shrink-0 font-semibold text-[10px] uppercase"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           <div className="w-full max-w-[1280px] mx-auto flex items-center justify-between gap-4">
             <div>
               <span className="text-[11px] text-[#6B6B6B] block">Total</span>
@@ -835,14 +1016,26 @@ export function CheckoutPage() {
 
             <button
               type="button"
-              disabled={isSubmitting || items.length === 0}
+              disabled={isSubmitting || isVerifying || items.length === 0}
               onClick={() => handleSubmit()}
               className="h-[48px] px-6 bg-[#141414] hover:bg-black text-white font-semibold text-[14px] rounded-[6px] flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm active:scale-[0.99] disabled:opacity-50"
             >
-              <Lock className="w-4 h-4" />
-              <span>
-                {isSubmitting ? 'Connecting...' : `Pay ${formatINR(checkoutTotal)} securely`}
-              </span>
+              {isVerifying ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Verifying...</span>
+                </>
+              ) : isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Connecting...</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-4 h-4" />
+                  <span>Pay {formatINR(checkoutTotal)} securely</span>
+                </>
+              )}
             </button>
           </div>
         </aside>

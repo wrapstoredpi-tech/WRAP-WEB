@@ -310,7 +310,11 @@ export function FavoritesProvider({ children }) {
 
         // Delete from DB table if exists
         if (supabase) {
-          supabase.from('customer_favourites').delete().eq('user_id', user.id).eq('product_id', productId).catch(() => {});
+          (async () => {
+            try {
+              await supabase.from('customer_favourites').delete().eq('user_id', user.id).eq('product_id', productId);
+            } catch {}
+          })();
         }
       } else {
         nextSet.add(productId);
@@ -367,7 +371,11 @@ export function FavoritesProvider({ children }) {
         showToast('Removed from your favourites');
 
         if (user && supabase) {
-          supabase.from('customer_favourites').delete().eq('user_id', user.id).eq('product_id', idStr).catch(() => {});
+          (async () => {
+            try {
+              await supabase.from('customer_favourites').delete().eq('user_id', user.id).eq('product_id', idStr);
+            } catch {}
+          })();
         }
       }
     },

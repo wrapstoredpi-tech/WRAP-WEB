@@ -138,9 +138,16 @@ export function AuthProvider({ children }) {
       if (authUser) {
         // Record login timestamp ONLY on explicit SIGNED_IN event (never on background TOKEN_REFRESHED)
         if (event === 'SIGNED_IN') {
-          supabase.rpc('record_customer_login').catch((err) => {
-            console.warn('[AuthContext] record_customer_login telemetry note:', err.message);
-          });
+          (async () => {
+            try {
+              const { error } = await supabase.rpc('record_customer_login');
+              if (error) {
+                console.debug?.('[AuthContext] record_customer_login telemetry note:', error.message);
+              }
+            } catch (err) {
+              console.warn('[AuthContext] record_customer_login telemetry note:', err);
+            }
+          })();
         }
 
         const profile = await fetchCustomerProfile(authUser.id);

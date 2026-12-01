@@ -57,16 +57,8 @@ export async function fetchHeroSlides() {
       .order('sort_order', { ascending: true });
 
     if (!dedicated.error && Array.isArray(dedicated.data) && dedicated.data.length > 0) {
-      const defaultSlides = homeConfig.heroSlider?.slides || [];
-      const formatted = dedicated.data.map((row, index) => {
-        let img = row.type === 'video' ? row.poster_url || row.media_url : row.media_url;
-        // If image is base64, check if there is a static asset match in defaultSlides
-        if (img && img.startsWith('data:')) {
-          const match = defaultSlides.find((s) => s.id === row.id) || defaultSlides[index];
-          if (match && match.image) {
-            img = match.image;
-          }
-        }
+      const formatted = dedicated.data.map((row) => {
+        const img = row.type === 'video' ? row.poster_url || row.media_url : row.media_url;
         return {
           id: row.id,
           type: row.type || 'image',
@@ -135,7 +127,14 @@ export async function saveHeroSlides(slides) {
     const checkTable = await supabase.from('hero_slides').select('id').limit(1);
     if (!checkTable.error) {
       // Clear existing and re-insert
-      await supabase.from('hero_slides').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+      const { error: deleteError } = await supabase
+        .from('hero_slides')
+        .delete()
+        .neq('id', '00000000-0000-0000-0000-000000000000');
+      if (deleteError) {
+        console.warn('[heroSlides] Failed to clear hero_slides before save:', deleteError.message);
+        throw new Error(deleteError.message || 'Failed to update existing hero slides.');
+      }
       if (list.length > 0) {
         const rows = list.map((slide, index) => ({
           type: slide.type || (slide.video ? 'video' : 'image'),
@@ -148,7 +147,11 @@ export async function saveHeroSlides(slides) {
           sort_order: index,
           is_active: true,
         }));
-        await supabase.from('hero_slides').insert(rows);
+        const { error: insertError } = await supabase.from('hero_slides').insert(rows);
+        if (insertError) {
+          console.warn('[heroSlides] Failed to save hero_slides:', insertError.message);
+          throw new Error(insertError.message || 'Failed to save hero slides to database.');
+        }
       }
       return list;
     }
@@ -166,9 +169,11 @@ export async function saveHeroSlides(slides) {
     const { error } = await supabase.from('online_orders').insert(payload);
     if (error) {
       console.warn('[heroSlides] Failed to write hero slides to database:', error.message);
+      throw new Error(error.message || 'Failed to save hero slides.');
     }
   } catch (err) {
     console.warn('[heroSlides] Error persisting hero slides to database:', err);
+    throw err;
   }
 
   return list;
@@ -204,9 +209,11 @@ function updateLocalCache(slides) {
         video: isVidBase64 ? undefined : slide.video,
       };
     });
-    // Only cache if every slide has a valid non-base64 image or video
-    if (sanitized.every((s) => Boolean(s.image || s.video))) {
+    // Only cache non-empty lists where every slide has a valid non-base64 image or video
+    if (sanitized.length > 0 && sanitized.every((s) => Boolean(s.image || s.video))) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
     }
   } catch (e) {
     console.warn('[heroSlides] Failed to write hero slide metadata to localStorage:', e);

@@ -200,12 +200,12 @@ export function NewInAndCollections() {
       colMap.get(slug).products.push(p);
     });
 
-    const palette = [
-      { bg: '#F2F4F7', dark: false }, // Soft cool grey/slate
-      { bg: '#FAF0E6', dark: false }, // Soft linen/sand
-      { bg: '#EAE8E3', dark: false }, // Neutral stone
-      { bg: '#E8F1F2', dark: false }, // Soft frost
-      { bg: '#F6F3EE', dark: false }, // Warm ivory
+    const neutralPalette = [
+      '#F5F5F4', // Neutral soft light grey
+      '#FAF1E8', // Warm subtle beige (matching Card 2 in reference image)
+      '#F6F6F5', // Soft cool grey
+      '#F8F4EE', // Warm light ivory
+      '#F4F5F6', // Subtle stone
     ];
 
     let idx = 0;
@@ -216,30 +216,43 @@ export function NewInAndCollections() {
         pList[0]?.selling_price || 299
       );
 
-      // Primary case image from this collection
+      // Design count (unique designs in this collection)
+      const uniqueDesigns = groupProductsByDesign(pList);
+      const designCount = uniqueDesigns.length > 0 ? uniqueDesigns.length : pList.length;
+
+      // Primary collection image: prioritize featured/real image from unique designs
+      const heroProduct =
+        uniqueDesigns.find((p) => p.online_featured && (p.image_url || p.images?.length > 0)) ||
+        uniqueDesigns.find((p) => p.image_url && !p.image_url.includes('placeholder')) ||
+        uniqueDesigns[0] ||
+        pList[0];
+
       const primaryImg =
-        pList[0]?.image_url ||
-        (Array.isArray(pList[0]?.images) && pList[0].images[0]) ||
+        heroProduct?.image_url ||
+        (Array.isArray(heroProduct?.images) && heroProduct.images[0]) ||
         '/subcategories/iphone.jpg';
 
-      const style = palette[idx % palette.length];
+      const bg = neutralPalette[idx % neutralPalette.length];
       idx++;
 
       return {
         name: col.name,
         slug: col.slug,
-        count: pList.length,
+        count: designCount,
         minPrice,
         image: primaryImg,
-        bg: style.bg,
-        dark: style.dark,
+        bg,
         products: pList,
       };
     });
   }, [inStockProducts]);
 
-  const handleOpenCollectionModal = (col) => {
-    setSelectedCollectionForModal(col);
+  const handleCollectionClick = (col) => {
+    if (savedPhone?.model) {
+      navigate(`/collection/${col.slug}?model=${encodeURIComponent(savedPhone.model)}&brand=${encodeURIComponent(savedPhone.brand || 'Apple')}`);
+    } else {
+      setSelectedCollectionForModal(col);
+    }
   };
 
   const handleSelectModel = (brand, model) => {
@@ -388,81 +401,72 @@ export function NewInAndCollections() {
         {/* ─── TIER B: TRENDING COLLECTIONS (72px below Tier A) ─────────────── */}
         {activeCollections.length > 0 && (
           <div className="mt-16 md:mt-[72px]">
-            {/* Sub-header */}
-            <div className="mb-6">
-              <h3 className="text-[20px] sm:text-[22px] font-semibold text-[#141414] leading-tight">
+            {/* Section Header */}
+            <div className="mb-6 sm:mb-8">
+              <h2 className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
                 Trending collections
-              </h3>
+              </h2>
               <p className="text-[14px] sm:text-[15px] text-[#5A5A5A] mt-1">
                 Shop a look across every model.
               </p>
             </div>
 
-            {/* Collection Cards Row (Separate tile for each collection from DB) */}
-            <div className="flex md:grid md:grid-cols-3 gap-4 md:gap-6 overflow-x-auto scroll-smooth pb-4 md:pb-0 -mx-4 px-4 md:mx-0 md:px-0 no-scrollbar" style={{ scrollSnapType: 'x mandatory' }}>
-              {activeCollections.map((col) => {
-                const isDark = col.dark === true;
+            {/* Collection Cards (3-column grid desktop, 2-col tablet, swipeable on mobile) */}
+            <div
+              className="flex md:grid md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 overflow-x-auto md:overflow-visible scroll-smooth pb-4 md:pb-0 -mx-4 px-4 md:mx-0 md:px-0 no-scrollbar"
+              style={{ scrollSnapType: 'x mandatory' }}
+            >
+              {activeCollections.map((col) => (
+                <div
+                  key={col.slug}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleCollectionClick(col)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleCollectionClick(col);
+                    }
+                  }}
+                  className="w-[85vw] sm:w-[320px] md:w-auto shrink-0 snap-start rounded-[16px] border border-[#E5E5E3] hover:border-[#141414] flex flex-col group overflow-hidden relative text-left transition-all duration-300 shadow-2xs hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2"
+                  style={{ backgroundColor: col.bg }}
+                  aria-label={`${col.name} collection, ${col.count} designs, starting from ${formatINR(col.minPrice)}. Click to shop now.`}
+                >
+                  {/* Upper Image Area: 65-70% height, edge-to-edge, object-cover */}
+                  <div className="w-full h-[260px] sm:h-[280px] md:h-[300px] overflow-hidden relative bg-black/5">
+                    <img
+                      src={col.image}
+                      alt={col.name}
+                      loading="lazy"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-103"
+                      onError={(e) => {
+                        e.currentTarget.src = '/subcategories/iphone.jpg';
+                      }}
+                    />
+                  </div>
 
-                return (
-                  <button
-                    key={col.slug}
-                    type="button"
-                    onClick={() => handleOpenCollectionModal(col)}
-                    className={`w-[85vw] sm:w-[340px] md:w-auto shrink-0 snap-start min-h-[400px] rounded-[18px] p-6 sm:p-7 flex flex-col justify-between group overflow-hidden relative border text-left transition-all duration-300 shadow-2xs hover:shadow-md cursor-pointer ${
-                      isDark
-                        ? 'border-[#3D3E44] text-white hover:border-white'
-                        : 'border-[#E7E5E0] text-[#141414] hover:border-[#141414]'
-                    }`}
-                    style={{ backgroundColor: col.bg }}
-                    aria-label={`Collection: ${col.name}, From Rs ${col.minPrice}. Click to select your phone model`}
-                  >
-                    {/* Top Case Image Area */}
-                    <div className="relative h-[220px] w-full flex items-center justify-center pt-2">
-                      <div className="w-[155px] h-[195px] rounded-[14px] overflow-hidden bg-white/90 shadow-md group-hover:scale-105 transition-transform duration-300 border border-black/5 p-2 flex items-center justify-center">
-                        <img
-                          src={col.image}
-                          alt={col.name}
-                          className="w-full h-full object-contain rounded-[10px]"
-                          onError={(e) => {
-                            e.currentTarget.src = '/subcategories/iphone.jpg';
-                          }}
-                        />
-                      </div>
+                  {/* Compact Information Footer with subtle top divider */}
+                  <div className="p-4 sm:p-5 flex items-center justify-between gap-3 border-t border-black/[0.06] mt-auto">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[17px] sm:text-[18px] md:text-[19px] font-bold text-[#141414] tracking-[-0.015em] leading-snug truncate">
+                        {col.name}
+                      </h3>
+                      <p className="text-[13px] sm:text-[14px] text-[#6B6B6B] mt-0.5 whitespace-nowrap">
+                        {col.count} {col.count === 1 ? 'design' : 'designs'} · From {formatINR(col.minPrice)}
+                      </p>
                     </div>
 
-                    {/* Bottom Details */}
-                    <div className="mt-6 pt-4 border-t border-black/10 flex items-end justify-between gap-4">
-                      <div>
-                        <h4
-                          className={`text-[20px] sm:text-[22px] font-semibold leading-tight ${
-                            isDark ? 'text-white' : 'text-[#141414]'
-                          }`}
-                        >
-                          {col.name}
-                        </h4>
-                        <p
-                          className={`text-[13px] sm:text-[14px] mt-1 ${
-                            isDark ? 'text-white/70' : 'text-[#5A5A5A]'
-                          }`}
-                        >
-                          {col.count} {col.count === 1 ? 'design' : 'designs'} · from {formatINR(col.minPrice)}
-                        </p>
-                      </div>
-
-                      <div className="shrink-0 flex items-center gap-1">
-                        <span
-                          className={`text-[13px] font-semibold underline underline-offset-4 decoration-1 group-hover:translate-x-0.5 transition-transform ${
-                            isDark ? 'text-white' : 'text-[#141414]'
-                          }`}
-                        >
-                          Shop now
-                        </span>
-                        <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                      </div>
+                    <div className="shrink-0 flex items-center gap-1 text-[13px] sm:text-[14px] font-medium text-[#141414]">
+                      <span className="underline underline-offset-4 decoration-1 group-hover:decoration-2 transition-all">
+                        Shop now
+                      </span>
+                      <span aria-hidden="true" className="inline-block transition-transform duration-200 group-hover:translate-x-1">
+                        →
+                      </span>
                     </div>
-                  </button>
-                );
-              })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
