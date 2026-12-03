@@ -1,142 +1,196 @@
 import { serverSupabase } from '../_lib/supabase.js';
+import { resolveOptionalCustomerUser } from '../_lib/adminAuth.js';
+import {
+  isOrderOwnedByUser,
+  sanitizeCustomerOrder,
+  cancelOrderSafely,
+} from '../_lib/orderManagement.js';
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Method not allowed. Use POST.' });
-  }
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  try {
-    const { orderId, orderNumber, phone } = req.body || {};
-    const cleanOrderId = (orderId || '').trim();
-    const cleanOrderNumber = (orderNumber || '').trim();
-    const cleanPhone = (phone || '').trim().replace(/\D/g, '');
-
-    if (!cleanOrderId && !cleanOrderNumber) {
-      return res.status(400).json({ error: 'Order reference number is required.' });
+export function createOrderLookupHandler({
+  db = serverSupabase,
+  resolveUser = resolveOptionalCustomerUser,
+  cancelOrder = cancelOrderSafely,
+} = {}) {
+  return async function handler(req, res) {
+    if (!['GET', 'POST'].includes(req.method)) {
+      res.setHeader('Allow', 'GET, POST');
+      return res.status(405).json({ error: 'Method not allowed. Use GET or POST.' });
     }
 
-    // 1. Check if caller has an active authenticated customer session
-    let authenticatedUser = null;
-    const authHeader = req.headers.authorization || req.headers.Authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const { data: { user }, error: authErr } = await serverSupabase.auth.getUser(token);
-        if (!authErr && user) {
-          authenticatedUser = user;
+    try {
+      const authenticatedUser = await resolveUser(req, { db });
+
+      // GET /api/orders/lookup — Returns authenticated customer's own order history only
+      if (req.method === 'GET') {
+        if (!authenticatedUser?.id) {
+          return res.status(401).json({ error: 'Authentication required to view order history.' });
         }
-      } catch (authEx) {
-        console.warn('[Order Lookup] Auth check note:', authEx.message);
+
+        const emailVerified = Boolean(
+          authenticatedUser.email_confirmed_at ||
+            authenticatedUser.confirmed_at ||
+            authenticatedUser.app_metadata?.provider === 'google'
+        );
+        const userEmail = String(authenticatedUser.email || '').trim().toLowerCase();
+
+        let query = db
+          .from('online_orders')
+          .select('*, online_order_items(*)')
+          .order('created_at', { ascending: false });
+
+        if (emailVerified && userEmail) {
+          query = query.or(
+            `online_user_id.eq.${authenticatedUser.id},customer_email.ilike.${userEmail}`
+          );
+        } else {
+          query = query.eq('online_user_id', authenticatedUser.id);
+        }
+
+        const { data: rows, error: listErr } = await query;
+        if (listErr) {
+          throw new Error(`Failed to load customer orders: ${listErr.message}`);
+        }
+
+        const ownedOrders = (rows || []).filter((o) => isOrderOwnedByUser(o, authenticatedUser));
+        const orderIds = ownedOrders.map((o) => o.id).filter(Boolean);
+        const historyMap = new Map();
+
+        if (orderIds.length > 0) {
+          const { data: histRows, error: histErr } = await db
+            .from('online_order_status_history')
+            .select('id, order_id, from_status, to_status, payment_status, note, actor_type, tracking_number, courier_name, created_at')
+            .in('order_id', orderIds)
+            .order('created_at', { ascending: true });
+
+          if (!histErr && Array.isArray(histRows)) {
+            for (const h of histRows) {
+              const arr = historyMap.get(h.order_id) || [];
+              arr.push(h);
+              historyMap.set(h.order_id, arr);
+            }
+          }
+        }
+
+        return res.status(200).json({
+          success: true,
+          orders: ownedOrders.map((o) => sanitizeCustomerOrder(o, historyMap.get(o.id) || [])),
+        });
       }
-    }
 
-    // 2. Query target order from database
-    let query = serverSupabase
-      .from('online_orders')
-      .select('*, online_order_items(*)');
+      // POST /api/orders/lookup — Order tracking lookup or authenticated unpaid-order cancellation
+      const body = req.body || {};
+      const action = String(body.action || 'lookup').trim().toLowerCase();
+      const { orderId, orderNumber, phone, reason } = body;
+      const cleanOrderId = String(orderId || '').trim();
+      const cleanOrderNumber = String(orderNumber || '').trim();
+      const cleanPhone = String(phone || '').trim().replace(/\D/g, '');
 
-    if (cleanOrderId && cleanOrderId.length === 36 && cleanOrderId.includes('-')) {
-      query = query.eq('id', cleanOrderId);
-    } else if (cleanOrderNumber) {
-      query = query.eq('order_number', cleanOrderNumber);
-    } else {
-      query = query.eq('order_number', cleanOrderId);
-    }
+      if (!cleanOrderId && !cleanOrderNumber) {
+        return res.status(400).json({ error: 'Order reference number is required.' });
+      }
 
-    const { data: order, error: fetchErr } = await query.maybeSingle();
+      let query = db
+        .from('online_orders')
+        .select('*, online_order_items(*)');
 
-    if (fetchErr || !order) {
-      return res.status(404).json({ error: 'Order not found. Please verify your order reference.' });
-    }
+      if (cleanOrderId && UUID_REGEX.test(cleanOrderId)) {
+        query = query.eq('id', cleanOrderId);
+      } else if (cleanOrderNumber) {
+        query = query.eq('order_number', cleanOrderNumber);
+      } else {
+        query = query.eq('order_number', cleanOrderId);
+      }
 
-    // 3. Authorization Check:
-    // A. Authenticated customer who owns the order
-    const isOwner =
-      authenticatedUser &&
-      ((order.customer_id && order.customer_id === authenticatedUser.id) ||
-        (order.customer_email &&
-          authenticatedUser.email &&
-          order.customer_email.toLowerCase() === authenticatedUser.email.toLowerCase()));
+      const { data: order, error: fetchErr } = await query.maybeSingle();
 
-    // B. Guest verification: Caller must provide the phone number that matches customer_phone
-    const orderPhone = (order.customer_phone || '').replace(/\D/g, '');
-    const isPhoneMatch =
-      cleanPhone.length >= 10 &&
-      orderPhone.length >= 10 &&
-      (cleanPhone.slice(-10) === orderPhone.slice(-10));
+      if (fetchErr || !order) {
+        return res.status(404).json({ error: 'Order not found. Please verify your order reference.' });
+      }
 
-    if (!isOwner && !isPhoneMatch) {
-      return res.status(403).json({
-        error: 'Phone number verification failed. Please enter the 10-digit mobile number used when ordering.',
+      const isOwner = isOrderOwnedByUser(order, authenticatedUser);
+
+      // Customer-initiated cancellation (strictly authenticated owner only, unpaid PENDING/FAILED orders)
+      if (action === 'cancel') {
+        if (!authenticatedUser?.id || !isOwner) {
+          return res.status(403).json({
+            error: 'Only the verified customer account that owns this order may cancel it.',
+          });
+        }
+
+        const currStatus = String(order.order_status || 'PENDING').toUpperCase();
+        const currPay = String(order.payment_status || 'PENDING').toUpperCase();
+
+        if (currStatus === 'CANCELLED') {
+          return res.status(409).json({
+            error: 'This order has already been cancelled.',
+            code: 'ALREADY_CANCELLED',
+          });
+        }
+
+        if (['SHIPPED', 'DELIVERED', 'RETURNED'].includes(currStatus)) {
+          return res.status(409).json({
+            error: `Orders in ${currStatus} status cannot be cancelled directly. Please contact support for returns.`,
+            code: 'ORDER_NOT_CANCELLABLE',
+          });
+        }
+
+        if (currPay === 'PAID') {
+          return res.status(409).json({
+            error: 'Paid orders require the cancellation and refund workflow through store admin support.',
+            code: 'PAID_ORDER_REQUIRES_REFUND_WORKFLOW',
+          });
+        }
+
+        const cancelRes = await cancelOrder(
+          {
+            orderId: order.id,
+            reason: String(reason || '').trim() || 'Cancelled by customer before payment',
+            actorId: authenticatedUser.id,
+            actorEmail: authenticatedUser.email || null,
+            actorType: 'CUSTOMER',
+          },
+          { db }
+        );
+
+        return res.status(200).json({
+          success: true,
+          alreadyCancelled: cancelRes.alreadyCancelled,
+          stockRestored: cancelRes.stockRestored,
+          order: sanitizeCustomerOrder(cancelRes.order || order, cancelRes.order?.status_history || []),
+        });
+      }
+
+      // Guest verification: Caller must provide the 10-digit mobile number matching customer_phone
+      const orderPhone = String(order.customer_phone || '').replace(/\D/g, '');
+      const isPhoneMatch =
+        cleanPhone.length >= 10 &&
+        orderPhone.length >= 10 &&
+        cleanPhone.slice(-10) === orderPhone.slice(-10);
+
+      if (!isOwner && !isPhoneMatch) {
+        return res.status(403).json({
+          error: 'Phone number verification failed. Please enter the 10-digit mobile number used when ordering.',
+        });
+      }
+
+      const { data: histRows } = await db
+        .from('online_order_status_history')
+        .select('id, order_id, from_status, to_status, payment_status, note, actor_type, tracking_number, courier_name, created_at')
+        .eq('order_id', order.id)
+        .order('created_at', { ascending: true });
+
+      return res.status(200).json({
+        success: true,
+        order: sanitizeCustomerOrder(order, histRows || []),
       });
+    } catch (err) {
+      const status = err?.statusCode || 500;
+      console.error('[Order Lookup] Error:', err);
+      return res.status(status).json({ error: err.message || 'Internal server error looking up order.' });
     }
-
-    // 4. Return sanitized order details
-    const sanitizedItems = (order.online_order_items || []).map((it) => {
-      const rawModel = it.mobile_model || it.selected_model || null;
-      const model =
-        rawModel && typeof rawModel === 'string' && rawModel.trim().toLowerCase() !== 'universal'
-          ? rawModel.trim()
-          : null;
-      return {
-        id: it.id,
-        name: it.product_name,
-        product_name: it.product_name,
-        product_id: it.product_id,
-        product_id_code: it.product_id_code,
-        selected_model: model,
-        mobile_model: model,
-        quantity: it.quantity,
-        unit_price: Number(it.unit_price || 0),
-        price: Number(it.unit_price || 0),
-        color: it.selected_color || it.color || null,
-        line_total: Number(it.line_total || (it.quantity * (it.unit_price || 0))),
-        is_combo: it.product_type === 'combo' || it.is_combo,
-      };
-    });
-
-    return res.status(200).json({
-      success: true,
-      order: {
-        id: order.id,
-        orderId: order.order_number,
-        order_number: order.order_number,
-        createdAt: order.created_at,
-        created_at: order.created_at,
-        order_status: order.order_status,
-        status: order.order_status,
-        payment_status: order.payment_status,
-        payment_method: order.payment_method,
-        payment_reference: order.payment_reference,
-        razorpay_payment_id: order.razorpay_payment_id,
-        shipping_address: order.shipping_address,
-        shipping_state: order.shipping_state,
-        subtotal: Number(order.subtotal || 0),
-        shippingFee: Number(order.shipping_amount || 0),
-        shipping_amount: Number(order.shipping_amount || 0),
-        total: Number(order.grand_total || 0),
-        grand_total: Number(order.grand_total || 0),
-        tracking_number: order.tracking_number,
-        courier_partner: order.courier_name || order.courier_partner,
-        courier_name: order.courier_name || order.courier_partner,
-        tracking_url: order.tracking_url,
-        cancelled_reason: order.cancelled_reason,
-        refund_status: order.refund_status,
-        items: sanitizedItems,
-        contact: {
-          name: order.customer_name,
-          phone: order.customer_phone,
-          email: order.customer_email,
-        },
-        delivery: {
-          address: order.shipping_address,
-          state: order.shipping_state,
-        },
-      },
-    });
-  } catch (err) {
-    console.error('[Order Lookup] Error:', err);
-    return res.status(500).json({ error: 'Internal server error looking up order.' });
-  }
+  };
 }
+
+export default createOrderLookupHandler();

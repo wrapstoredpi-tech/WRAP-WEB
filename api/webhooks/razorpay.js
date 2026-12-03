@@ -1,5 +1,7 @@
 import { verifyWebhookSignature, fetchRazorpayOrderPayments } from '../_lib/razorpay.js';
 import { finalizePaidOrder, markOrderPaymentFailed } from '../_lib/orders.js';
+import { handleRazorpayRefundWebhook } from '../_lib/orderManagement.js';
+import { serverSupabase } from '../_lib/supabase.js';
 
 export const config = {
   api: {
@@ -16,111 +18,246 @@ async function readRawStream(req) {
   });
 }
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Method not allowed. Use POST.' });
+async function resolveCapturedPaymentAndValidate({
+  db,
+  razorpayOrderId,
+  paymentEntity,
+  fetchOrderPayments,
+}) {
+  let captured = null;
+  if (paymentEntity && String(paymentEntity.id || '').startsWith('pay_') && paymentEntity.status === 'captured') {
+    captured = paymentEntity;
+  } else if (razorpayOrderId) {
+    const paymentsRes = await fetchOrderPayments(razorpayOrderId);
+    if (Array.isArray(paymentsRes?.items)) {
+      captured = paymentsRes.items.find((p) => p?.status === 'captured' && String(p?.id || '').startsWith('pay_')) || null;
+    }
   }
 
-  try {
-    // 1. Resolve raw request body (check req.rawBody first for dev middleware compatibility)
-    let rawBody = req.rawBody;
-    if (!rawBody) {
-      if (typeof req.body === 'string') {
-        rawBody = req.body;
-      } else if (Buffer.isBuffer(req.body)) {
-        rawBody = req.body.toString('utf-8');
-      } else if (req.body && typeof req.body === 'object') {
-        rawBody = JSON.stringify(req.body);
-      } else {
-        rawBody = await readRawStream(req);
-      }
+  if (!captured) {
+    return { deferred: true, reason: 'No captured pay_... payment entity available yet.' };
+  }
+
+  if (captured.order_id && captured.order_id !== razorpayOrderId) {
+    const err = new Error(`Webhook payment order_id (${captured.order_id}) mismatches order (${razorpayOrderId}).`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Validate amount & currency against stored internal order before finalizing
+  const { data: dbOrder, error: fetchErr } = await db
+    .from('online_orders')
+    .select('id, grand_total, razorpay_order_id, payment_status, order_status')
+    .eq('razorpay_order_id', razorpayOrderId)
+    .maybeSingle();
+
+  if (fetchErr) {
+    const err = new Error(`Database error looking up order for webhook: ${fetchErr.message}`);
+    err.statusCode = 500;
+    throw err;
+  }
+  if (!dbOrder) {
+    const err = new Error(`Internal order not found for Razorpay order ${razorpayOrderId}.`);
+    err.statusCode = 500; // Signal Razorpay to retry if order linking is still settling
+    throw err;
+  }
+
+  const expectedPaise = Math.round(Number(dbOrder.grand_total) * 100);
+  if (Number(captured.amount) !== expectedPaise || captured.currency !== 'INR') {
+    const err = new Error(
+      `Webhook payment amount/currency mismatch for ${razorpayOrderId}: expected ${expectedPaise} INR, got ${captured.amount} ${captured.currency}`
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  return {
+    deferred: false,
+    dbOrder,
+    razorpayPaymentId: captured.id,
+    paymentMethod: captured.method || 'Online',
+  };
+}
+
+export function createWebhookHandler({
+  db = serverSupabase,
+  verifyWebhookSig = verifyWebhookSignature,
+  fetchOrderPayments = fetchRazorpayOrderPayments,
+  finalizeOrder = finalizePaidOrder,
+  failOrder = markOrderPaymentFailed,
+  processRefundWebhook = handleRazorpayRefundWebhook,
+} = {}) {
+  return async function handler(req, res) {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return res.status(405).json({ error: 'Method not allowed. Use POST.' });
     }
 
-    const signature = req.headers['x-razorpay-signature'];
-
-    // 2. Verify X-Razorpay-Signature using RAZORPAY_WEBHOOK_SECRET
-    const isValid = verifyWebhookSignature({ rawBody, signature });
-    if (!isValid) {
-      console.warn('[Webhook] Signature verification failed for Razorpay webhook event.');
-      return res.status(400).json({ error: 'Invalid webhook signature.' });
-    }
-
-    const event = JSON.parse(rawBody);
-    const eventType = event.event;
-
-    console.log(`[Razorpay Webhook] Received event: ${eventType} (ID: ${event.id || 'n/a'})`);
-
-    // 3. Process events idempotently
-    if (eventType === 'payment.captured') {
-      const payment = event.payload?.payment?.entity;
-      const razorpayOrderId = payment?.order_id;
-      const razorpayPaymentId = payment?.id;
-      const paymentMethod = payment?.method || 'Online';
-
-      if (razorpayOrderId && razorpayPaymentId && razorpayPaymentId.startsWith('pay_')) {
-        await finalizePaidOrder({
-          razorpayOrderId,
-          razorpayPaymentId,
-          paymentMethod,
-        });
-        console.log(`[Webhook] payment.captured successfully finalized for order ${razorpayOrderId} (pay: ${razorpayPaymentId})`);
-      } else {
-        console.warn('[Webhook] payment.captured missing valid pay_ ID:', payment?.id);
-      }
-    } else if (eventType === 'order.paid') {
-      const order = event.payload?.order?.entity;
-      const razorpayOrderId = order?.id;
-      let razorpayPaymentId = event.payload?.payment?.entity?.id;
-      let paymentMethod = event.payload?.payment?.entity?.method || 'Online';
-
-      // If payment.entity not attached in order.paid, fetch from Razorpay API
-      if (!razorpayPaymentId && razorpayOrderId) {
-        try {
-          const paymentsRes = await fetchRazorpayOrderPayments(razorpayOrderId);
-          if (Array.isArray(paymentsRes?.items)) {
-            const captured = paymentsRes.items.find((p) => p.status === 'captured');
-            if (captured) {
-              razorpayPaymentId = captured.id;
-              paymentMethod = captured.method || paymentMethod;
-            }
-          }
-        } catch (fetchErr) {
-          console.warn('[Webhook] Could not fetch payments for order.paid:', fetchErr.message);
+    try {
+      // 1. Resolve raw request body for exact HMAC verification
+      let rawBody = req.rawBody;
+      if (typeof rawBody !== 'string') {
+        if (typeof req.body === 'string') {
+          rawBody = req.body;
+        } else if (Buffer.isBuffer(req.body)) {
+          rawBody = req.body.toString('utf-8');
+        } else {
+          rawBody = await readRawStream(req);
         }
       }
 
-      // STRICT VALIDATION: Never write an order_... into razorpay_payment_id
-      if (razorpayOrderId && razorpayPaymentId && razorpayPaymentId.startsWith('pay_')) {
-        await finalizePaidOrder({
+      const signature =
+        req.headers?.['x-razorpay-signature'] || req.headers?.['X-Razorpay-Signature'];
+
+      // 2. Verify X-Razorpay-Signature using RAZORPAY_WEBHOOK_SECRET
+      const isValid = verifyWebhookSig({ rawBody, signature });
+      if (!isValid) {
+        console.warn('[Webhook] Signature verification failed for Razorpay webhook event.');
+        return res.status(400).json({ error: 'Invalid webhook signature.' });
+      }
+
+      let event;
+      try {
+        event = JSON.parse(rawBody);
+      } catch {
+        return res.status(400).json({ error: 'Invalid JSON webhook payload.' });
+      }
+
+      const eventType = event.event;
+      console.log(`[Razorpay Webhook] Received event: ${eventType} (ID: ${event.id || 'n/a'})`);
+
+      // 3. Process events idempotently
+      if (eventType === 'payment.captured') {
+        const payment = event.payload?.payment?.entity;
+        const razorpayOrderId = payment?.order_id;
+        const razorpayPaymentId = payment?.id;
+
+        if (!razorpayOrderId || !String(razorpayOrderId).startsWith('order_') || !razorpayPaymentId || !String(razorpayPaymentId).startsWith('pay_')) {
+          console.warn('[Webhook] payment.captured missing valid order_ or pay_ ID:', payment?.id);
+          return res.status(400).json({ error: 'Missing valid Razorpay order_id or payment_id.' });
+        }
+
+        if (payment?.status !== 'captured') {
+          console.warn(`[Webhook] Ignoring payment.captured with non-captured status=${payment?.status}`);
+          return res.status(200).json({ status: 'ignored', event: eventType });
+        }
+
+        const resolved = await resolveCapturedPaymentAndValidate({
+          db,
           razorpayOrderId,
-          razorpayPaymentId,
-          paymentMethod,
+          paymentEntity: payment,
+          fetchOrderPayments,
         });
-        console.log(`[Webhook] order.paid successfully finalized for ${razorpayOrderId} (pay: ${razorpayPaymentId})`);
-      } else {
-        console.warn(
-          `[Webhook] order.paid event deferred: No captured pay_... ID found for Razorpay order ${razorpayOrderId}.`
+
+        const result = await finalizeOrder(
+          {
+            orderId: resolved.dbOrder.id,
+            razorpayOrderId,
+            razorpayPaymentId: resolved.razorpayPaymentId,
+            paymentMethod: resolved.paymentMethod,
+          },
+          { db }
         );
-      }
-    } else if (eventType === 'payment.failed') {
-      const payment = event.payload?.payment?.entity;
-      const razorpayOrderId = payment?.order_id;
-      const reason = payment?.error_description || payment?.error_reason || 'Payment failed';
 
-      if (razorpayOrderId) {
-        await markOrderPaymentFailed({
-          razorpayOrderId,
-          reason,
+        console.log(
+          `[Webhook] payment.captured ${result.alreadyProcessed ? 'already processed' : 'finalized'} for order ${razorpayOrderId} (pay: ${resolved.razorpayPaymentId})`
+        );
+        return res.status(200).json({
+          status: 'ok',
+          event: eventType,
+          alreadyProcessed: Boolean(result.alreadyProcessed),
         });
-        console.log(`[Webhook] Payment.failed marked for ${razorpayOrderId}: ${reason}`);
       }
-    }
 
-    // Always acknowledge 200 OK to Razorpay
-    return res.status(200).json({ status: 'ok', event: eventType });
-  } catch (err) {
-    console.error('[Webhook] Unhandled error in Razorpay webhook handler:', err);
-    return res.status(500).json({ error: 'Webhook processing error.' });
-  }
+      if (eventType === 'order.paid') {
+        const order = event.payload?.order?.entity;
+        const razorpayOrderId = order?.id;
+        const paymentEntity = event.payload?.payment?.entity || null;
+
+        if (!razorpayOrderId || !String(razorpayOrderId).startsWith('order_')) {
+          return res.status(400).json({ error: 'Missing valid Razorpay order ID on order.paid.' });
+        }
+
+        const resolved = await resolveCapturedPaymentAndValidate({
+          db,
+          razorpayOrderId,
+          paymentEntity,
+          fetchOrderPayments,
+        });
+
+        if (resolved.deferred) {
+          console.warn(
+            `[Webhook] order.paid event deferred: No captured pay_... ID found for Razorpay order ${razorpayOrderId}.`
+          );
+          return res.status(200).json({ status: 'deferred', event: eventType });
+        }
+
+        const result = await finalizeOrder(
+          {
+            orderId: resolved.dbOrder.id,
+            razorpayOrderId,
+            razorpayPaymentId: resolved.razorpayPaymentId,
+            paymentMethod: resolved.paymentMethod,
+          },
+          { db }
+        );
+
+        console.log(
+          `[Webhook] order.paid ${result.alreadyProcessed ? 'already processed' : 'finalized'} for ${razorpayOrderId} (pay: ${resolved.razorpayPaymentId})`
+        );
+        return res.status(200).json({
+          status: 'ok',
+          event: eventType,
+          alreadyProcessed: Boolean(result.alreadyProcessed),
+        });
+      }
+
+      if (eventType === 'payment.failed') {
+        const payment = event.payload?.payment?.entity;
+        const razorpayOrderId = payment?.order_id;
+        const reason = payment?.error_description || payment?.error_reason || 'Payment failed';
+
+        if (razorpayOrderId) {
+          await failOrder(
+            {
+              razorpayOrderId,
+              reason,
+            },
+            { db }
+          );
+          console.log(`[Webhook] payment.failed processed safely for ${razorpayOrderId}: ${reason}`);
+        }
+        return res.status(200).json({ status: 'ok', event: eventType });
+      }
+
+      if (eventType === 'payment.authorized') {
+        console.log(`[Webhook] payment.authorized observed; awaiting capture confirmation.`);
+        return res.status(200).json({ status: 'pending_capture', event: eventType });
+      }
+
+      if (
+        eventType === 'refund.created' ||
+        eventType === 'refund.processed' ||
+        eventType === 'refund.failed'
+      ) {
+        const refundEntity = event.payload?.refund?.entity;
+        const refundResult = await processRefundWebhook(
+          { eventType, refundEntity },
+          { db }
+        );
+        console.log(
+          `[Webhook] ${eventType} ${refundResult.alreadyProcessed ? 'already processed' : 'synced'} (rfnd: ${refundResult.refundId}, status: ${refundResult.refundStatus})`
+        );
+        return res.status(200).json(refundResult);
+      }
+
+      return res.status(200).json({ status: 'ok', event: eventType });
+    } catch (err) {
+      const status = err?.statusCode || 500;
+      console.error('[Webhook] Error processing Razorpay webhook:', err);
+      return res.status(status).json({ error: err.message || 'Webhook processing error.' });
+    }
+  };
 }
+
+export default createWebhookHandler();

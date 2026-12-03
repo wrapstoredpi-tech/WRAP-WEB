@@ -65,13 +65,20 @@ export function getCourierPartner(state) {
   return 'India Post';
 }
 
+function makeHttpError(message, statusCode = 400, code = null) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  if (code) err.code = code;
+  return err;
+}
+
 /**
  * Validates cart items against real database prices and stock levels.
- * Prevents client-side price tampering.
+ * Prevents client-side price tampering and aggregates overlapping product demand across lines.
  */
-export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nadu') {
+export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nadu', { db = serverSupabase } = {}) {
   if (!Array.isArray(items) || items.length === 0) {
-    throw new Error('Cart is empty.');
+    throw makeHttpError('Cart is empty.', 400, 'EMPTY_CART');
   }
 
   // Validate state
@@ -85,8 +92,8 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
   const comboIds = [];
 
   for (const it of items) {
-    const isCombo = Boolean(it.is_combo || it.product?.is_combo);
-    const id = it.productId || it.product?.id || it.id;
+    const isCombo = Boolean(it?.is_combo || it?.product?.is_combo);
+    const id = it?.productId || it?.product?.id || it?.id;
     if (isCombo) {
       if (id) comboIds.push(id);
     } else {
@@ -94,46 +101,88 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
     }
   }
 
-  // Fetch verified products from DB
+  // Fetch verified products from DB (current_stock is the authoritative available stock)
   let dbProducts = [];
   if (productIds.length > 0) {
-    const { data: prods, error: pErr } = await serverSupabase
+    const { data: prods, error: pErr } = await db
       .from('products')
-      .select('id, name, product_id, selling_price, current_stock, is_active, online_visible, mobile_brand, mobile_model')
-      .in('id', productIds);
+      .select('id, name, product_id, selling_price, current_stock, is_active, online_visible, approval_status, mobile_brand, mobile_model')
+      .in('id', [...new Set(productIds)]);
 
     if (pErr) {
-      throw new Error('Database error validating products: ' + pErr.message);
+      throw makeHttpError('Database error validating products: ' + pErr.message, 500, 'DB_ERROR');
     }
     dbProducts = prods || [];
   }
 
-  // Fetch verified combos from DB
+  // Fetch verified combos and trusted combo_items from DB
   let dbCombos = [];
-  if (comboIds.length > 0) {
-    const { data: combos, error: cErr } = await serverSupabase
-      .from('combos')
-      .select('id, name, selling_price, is_active, items')
-      .in('id', comboIds);
+  let dbComboItems = [];
+  let comboComponentProdMap = new Map();
 
-    if (cErr) {
-      throw new Error('Database error validating combos: ' + cErr.message);
+  if (comboIds.length > 0) {
+    const uniqueComboIds = [...new Set(comboIds)];
+    const [combosRes, comboItemsRes] = await Promise.all([
+      db
+        .from('combos')
+        .select('id, combo_code, code, name, selling_price, is_active, items')
+        .in('id', uniqueComboIds),
+      db
+        .from('combo_items')
+        .select('id, combo_id, product_id, product_name, qty_per_combo')
+        .in('combo_id', uniqueComboIds)
+        .order('product_id', { ascending: true }),
+    ]);
+
+    if (combosRes.error) {
+      throw makeHttpError('Database error validating combos: ' + combosRes.error.message, 500, 'DB_ERROR');
     }
-    dbCombos = combos || [];
+    if (comboItemsRes.error) {
+      throw makeHttpError('Database error validating combo items: ' + comboItemsRes.error.message, 500, 'DB_ERROR');
+    }
+
+    dbCombos = combosRes.data || [];
+    dbComboItems = comboItemsRes.data || [];
+
+    const compProdIds = [...new Set(dbComboItems.map((ci) => ci.product_id).filter(Boolean))];
+    if (compProdIds.length > 0) {
+      const { data: compProds, error: cpErr } = await db
+        .from('products')
+        .select('id, name, current_stock, is_active, online_visible, approval_status')
+        .in('id', compProdIds);
+
+      if (cpErr) {
+        throw makeHttpError('Database error validating combo component stock: ' + cpErr.message, 500, 'DB_ERROR');
+      }
+      comboComponentProdMap = new Map((compProds || []).map((p) => [p.id, p]));
+    }
   }
 
   const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
   const comboMap = new Map(dbCombos.map((c) => [c.id, c]));
+  const comboItemsByComboId = new Map();
+  for (const ci of dbComboItems) {
+    if (!comboItemsByComboId.has(ci.combo_id)) {
+      comboItemsByComboId.set(ci.combo_id, []);
+    }
+    comboItemsByComboId.get(ci.combo_id).push(ci);
+  }
 
   const verifiedItems = [];
+  const totalDemandByProduct = new Map();
+  const productInfoById = new Map();
   let subtotal = 0;
 
   for (const item of items) {
-    const isCombo = Boolean(item.is_combo || item.product?.is_combo);
-    const id = item.productId || item.product?.id || item.id;
-    const requestedQty = Math.max(1, Number(item.quantity) || 1);
-    const selectedColor = item.selected_color || item.color || null;
-    const rawModel = item.selected_model || item.mobile_model || item.product?.mobile_model || null;
+    const isCombo = Boolean(item?.is_combo || item?.product?.is_combo);
+    const id = item?.productId || item?.product?.id || item?.id;
+    const rawQty = Number(item?.quantity);
+    if (!Number.isInteger(rawQty) || rawQty < 1 || rawQty > 100) {
+      throw makeHttpError(`Invalid quantity for "${item?.name || 'Item'}". Quantity must be a whole number between 1 and 100.`, 400, 'INVALID_QUANTITY');
+    }
+    const requestedQty = rawQty;
+    const selectedColor = item?.selected_color || item?.color || null;
+    const rawModel = item?.selected_model || item?.mobile_model || item?.product?.mobile_model || null;
     const selectedModel =
       rawModel && typeof rawModel === 'string' && rawModel.trim().toLowerCase() !== 'universal'
         ? rawModel.trim()
@@ -141,13 +190,63 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
 
     if (isCombo) {
       const combo = comboMap.get(id);
-      if (!combo || combo.is_active === false) {
-        throw new Error(`Combo "${item.name || 'Combo'}" is currently unavailable.`);
+      if (!combo || combo.is_active !== true) {
+        throw makeHttpError(`Combo "${item?.name || 'Combo'}" is currently unavailable.`, 400, 'UNAVAILABLE_COMBO');
+      }
+
+      // Derive trusted combo components exclusively from database combo_items (never trust client quantities)
+      const dbComponents = comboItemsByComboId.get(combo.id) || [];
+      if (dbComponents.length === 0) {
+        throw makeHttpError(`Combo "${combo.name}" has no active constituent products configured.`, 400, 'INVALID_COMBO');
+      }
+
+      const trustedComponents = [];
+      const aggregatedCompQty = new Map();
+      for (const comp of dbComponents) {
+        if (!comp.product_id) {
+          throw makeHttpError(`Combo "${combo.name}" has an invalid component configuration.`, 400, 'INVALID_COMBO');
+        }
+        const compProd = comboComponentProdMap.get(comp.product_id);
+        if (
+          !compProd ||
+          compProd.is_active !== true ||
+          compProd.online_visible !== true ||
+          compProd.approval_status !== 'APPROVED'
+        ) {
+          throw makeHttpError(`Component in combo "${combo.name}" is currently unavailable.`, 400, 'UNAVAILABLE_COMPONENT');
+        }
+
+        const rawQtyPerCombo = Number(comp.qty_per_combo);
+        const qtyPerCombo = Number.isInteger(rawQtyPerCombo) && rawQtyPerCombo >= 1 ? rawQtyPerCombo : 1;
+        aggregatedCompQty.set(comp.product_id, (aggregatedCompQty.get(comp.product_id) || 0) + qtyPerCombo);
+
+        trustedComponents.push({
+          product_id: comp.product_id,
+          product_name: compProd.name || comp.product_name || 'Item',
+          qty_per_combo: qtyPerCombo,
+          quantity: qtyPerCombo,
+        });
+      }
+
+      for (const [compProdId, totalPerCombo] of aggregatedCompQty.entries()) {
+        const compProd = comboComponentProdMap.get(compProdId);
+        const requiredUnits = totalPerCombo * requestedQty;
+        productInfoById.set(compProdId, compProd);
+        totalDemandByProduct.set(compProdId, (totalDemandByProduct.get(compProdId) || 0) + requiredUnits);
+
+        const sellableCompStock = Math.max(0, Number(compProd.current_stock) || 0);
+        if (sellableCompStock < requiredUnits) {
+          throw makeHttpError(
+            `Insufficient stock for combo "${combo.name}" (component "${compProd.name}": ${sellableCompStock} available, ${requiredUnits} required).`,
+            409,
+            'INSUFFICIENT_STOCK'
+          );
+        }
       }
 
       const unitPrice = Number(combo.selling_price);
       if (isNaN(unitPrice) || unitPrice <= 0) {
-        throw new Error(`Invalid price for combo "${combo.name}".`);
+        throw makeHttpError(`Invalid price for combo "${combo.name}".`, 400, 'INVALID_PRICE');
       }
 
       const lineTotal = unitPrice * requestedQty;
@@ -160,7 +259,7 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
         product_id: null,
         combo_id: combo.id,
         is_combo: true,
-        product_id_code: null,
+        product_id_code: combo.combo_code || combo.code || null,
         product_name: displayName,
         product_type: 'combo',
         mobile_brand: null,
@@ -171,24 +270,34 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
         discount_pct: 0,
         gst_pct: 18,
         line_total: lineTotal,
-        combo_items: combo.items || [],
+        combo_components: trustedComponents,
       });
     } else {
       const product = prodMap.get(id);
-      if (!product || product.is_active === false || product.online_visible === false) {
-        throw new Error(`Product "${item.name || 'Item'}" is currently unavailable.`);
+      if (
+        !product ||
+        product.is_active !== true ||
+        product.online_visible !== true ||
+        product.approval_status !== 'APPROVED'
+      ) {
+        throw makeHttpError(`Product "${item?.name || 'Item'}" is currently unavailable.`, 400, 'UNAVAILABLE_PRODUCT');
       }
 
-      const availableStock = Number(product.current_stock) || 0;
-      if (availableStock < requestedQty) {
-        throw new Error(
-          `Insufficient stock for "${product.name}". Only ${availableStock} unit(s) available.`
+      productInfoById.set(product.id, product);
+      totalDemandByProduct.set(product.id, (totalDemandByProduct.get(product.id) || 0) + requestedQty);
+
+      const sellableStock = Math.max(0, Number(product.current_stock) || 0);
+      if (sellableStock < requestedQty) {
+        throw makeHttpError(
+          `Insufficient stock for "${product.name}". Only ${sellableStock} unit(s) available.`,
+          409,
+          'INSUFFICIENT_STOCK'
         );
       }
 
       const unitPrice = Number(product.selling_price);
       if (isNaN(unitPrice) || unitPrice <= 0) {
-        throw new Error(`Invalid price for product "${product.name}".`);
+        throw makeHttpError(`Invalid price for product "${product.name}".`, 400, 'INVALID_PRICE');
       }
 
       const lineTotal = unitPrice * requestedQty;
@@ -218,6 +327,19 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
     }
   }
 
+  // Enforce aggregate stock check across all lines sharing any product_id (e.g. multiple models/combos)
+  for (const [prodId, aggregateQty] of totalDemandByProduct.entries()) {
+    const prod = productInfoById.get(prodId);
+    const sellableStock = Math.max(0, Number(prod?.current_stock) || 0);
+    if (sellableStock < aggregateQty) {
+      throw makeHttpError(
+        `Insufficient combined stock for "${prod?.name || prodId}": ${sellableStock} available, ${aggregateQty} required across cart items.`,
+        409,
+        'INSUFFICIENT_STOCK'
+      );
+    }
+  }
+
   const grandTotal = subtotal + shippingFee;
   const gstAmount = Math.round((subtotal * 0.18) / 1.18);
 
@@ -232,26 +354,113 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
   };
 }
 
-/**
- * Creates an internal order in Supabase with PENDING payment status before Razorpay order creation.
- */
-export async function createPendingInternalOrder({ contact, delivery, validatedCart, customerId = null }) {
-  const cleanPhone = (contact.phone || '').replace(/\D/g, '');
-  const shippingAddress = [
-    delivery.address,
-    delivery.city,
-    validatedCart.validatedState,
-    delivery.pincode ? `PIN: ${delivery.pincode}` : '',
+function normalizeComparableItems(items = []) {
+  return (items || [])
+    .map((it) => ({
+      product_id: it.product_id || null,
+      combo_id: it.combo_id || null,
+      is_combo: Boolean(it.is_combo),
+      quantity: Number(it.quantity) || 1,
+      selected_color: (it.selected_color || '').trim().toLowerCase(),
+      mobile_model: (it.mobile_model || '').trim().toLowerCase(),
+      unit_price: Number(it.unit_price) || 0,
+    }))
+    .sort((a, b) =>
+      `${a.product_id || ''}:${a.combo_id || ''}:${a.selected_color}:${a.mobile_model}:${a.quantity}`
+        .localeCompare(`${b.product_id || ''}:${b.combo_id || ''}:${b.selected_color}:${b.mobile_model}:${b.quantity}`)
+    );
+}
+
+export function buildShippingAddress(delivery = {}, validatedState) {
+  return [
+    String(delivery.address || '').trim(),
+    String(delivery.city || '').trim(),
+    validatedState,
+    delivery.pincode ? `PIN: ${String(delivery.pincode).trim()}` : '',
   ]
     .filter(Boolean)
     .join(', ');
+}
+
+/**
+ * Reuses an identical recent PENDING online order (created within the last 15 minutes)
+ * or creates a fresh PENDING order + online_order_items in Supabase.
+ * Never deducts stock during order creation.
+ */
+export async function findOrCreatePendingOrder(
+  { contact, delivery, validatedCart, onlineUserId = null },
+  { db = serverSupabase } = {}
+) {
+  const cleanPhone = (contact.phone || '').replace(/\D/g, '');
+  const cleanEmail = contact.email?.trim() ? contact.email.trim().toLowerCase() : null;
+  const shippingAddress = buildShippingAddress(delivery, validatedCart.validatedState);
+
+  const windowStart = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  try {
+    const { data: recentPending, error: lookupErr } = await db
+      .from('online_orders')
+      .select('*, online_order_items(*)')
+      .eq('customer_phone', cleanPhone)
+      .eq('grand_total', validatedCart.grandTotal)
+      .eq('payment_status', 'PENDING')
+      .eq('order_status', 'PENDING')
+      .eq('source', 'WEBSITE')
+      .gte('created_at', windowStart)
+      .order('created_at', { ascending: false })
+      .limit(5);
+
+    if (!lookupErr && Array.isArray(recentPending) && recentPending.length > 0) {
+      const targetItemsJson = JSON.stringify(normalizeComparableItems(validatedCart.verifiedItems));
+      const matched = recentPending.find((ord) => {
+        if ((ord.shipping_address || '').trim() !== shippingAddress) return false;
+        if (onlineUserId && ord.online_user_id && ord.online_user_id !== onlineUserId) return false;
+        const ordItemsJson = JSON.stringify(normalizeComparableItems(ord.online_order_items || []));
+        return ordItemsJson === targetItemsJson;
+      });
+
+      if (matched) {
+        const orderNumber = matched.order_number || `WS-ONL-${matched.id.slice(0, 6).toUpperCase()}`;
+        return {
+          dbOrder: {
+            ...matched,
+            order_number: orderNumber,
+          },
+          items: matched.online_order_items || [],
+          reused: true,
+        };
+      }
+    }
+  } catch (dedupErr) {
+    console.warn('[Orders] Pending-order dedup lookup note:', dedupErr.message);
+  }
+
+  const created = await createPendingInternalOrder(
+    { contact: { ...contact, email: cleanEmail }, delivery, validatedCart, onlineUserId },
+    { db }
+  );
+  return {
+    ...created,
+    reused: false,
+  };
+}
+
+/**
+ * Creates an internal order in Supabase with PENDING payment status before Razorpay order creation.
+ */
+export async function createPendingInternalOrder(
+  { contact, delivery, validatedCart, onlineUserId = null },
+  { db = serverSupabase } = {}
+) {
+  const cleanPhone = (contact.phone || '').replace(/\D/g, '');
+  const shippingAddress = buildShippingAddress(delivery, validatedCart.validatedState);
 
   const notesSummary = validatedCart.verifiedItems
     .map((it) => `${it.quantity}x ${it.product_name}${it.mobile_model ? ` (${it.mobile_model})` : ''}`)
     .join(', ');
 
   const orderPayload = {
-    customer_id: customerId || null,
+    customer_id: null,
+    online_user_id: onlineUserId || null,
     customer_name: contact.name.trim(),
     customer_phone: cleanPhone,
     customer_email: contact.email?.trim() || null,
@@ -271,7 +480,7 @@ export async function createPendingInternalOrder({ contact, delivery, validatedC
     source: 'WEBSITE',
   };
 
-  const { data: dbOrder, error: orderErr } = await serverSupabase
+  const { data: dbOrder, error: orderErr } = await db
     .from('online_orders')
     .insert(orderPayload)
     .select()
@@ -279,18 +488,22 @@ export async function createPendingInternalOrder({ contact, delivery, validatedC
 
   if (orderErr) {
     console.error('[Orders] Failed to insert online_orders:', orderErr);
-    throw new Error('Database failed to create order: ' + orderErr.message);
+    throw makeHttpError('Database failed to create order: ' + orderErr.message, 500, 'DB_ERROR');
   }
 
-  // Insert items using confirmed table schema
+  // Insert items preserving standalone vs combo identity & DB-derived combo_components
   const itemsToInsert = validatedCart.verifiedItems.map((it) => ({
     order_id: dbOrder.id,
-    product_id: it.product_id,
-    product_id_code: it.product_id_code,
+    product_id: it.is_combo ? null : it.product_id,
+    product_id_code: it.product_id_code || null,
     product_name: it.product_name,
-    product_type: it.product_type || 'case',
+    product_type: it.is_combo ? 'combo' : (it.product_type || 'case'),
     mobile_brand: it.mobile_brand || null,
     mobile_model: it.mobile_model || null,
+    selected_color: it.selected_color || null,
+    is_combo: Boolean(it.is_combo),
+    combo_id: it.is_combo ? it.combo_id : null,
+    combo_components: it.is_combo ? (it.combo_components || []) : null,
     quantity: it.quantity,
     unit_price: it.unit_price,
     discount_pct: 0,
@@ -298,26 +511,15 @@ export async function createPendingInternalOrder({ contact, delivery, validatedC
     line_total: it.line_total,
   }));
 
-  let { data: insertedItems, error: itemsErr } = await serverSupabase
+  const { data: insertedItems, error: itemsErr } = await db
     .from('online_order_items')
     .insert(itemsToInsert)
     .select();
 
-  if (itemsErr && (itemsErr.code === '23503' || itemsErr.message?.includes('foreign key'))) {
-    console.warn('[Orders] Foreign key violation on product_id. Retrying with product_id: null:', itemsErr.message);
-    const sanitizedItems = itemsToInsert.map((it) => ({ ...it, product_id: null }));
-    const retryRes = await serverSupabase
-      .from('online_order_items')
-      .insert(sanitizedItems)
-      .select();
-    insertedItems = retryRes.data;
-    itemsErr = retryRes.error;
-  }
-
   if (itemsErr) {
     console.error('[Orders] Failed to insert online_order_items, rolling back header:', itemsErr);
-    await serverSupabase.from('online_orders').delete().eq('id', dbOrder.id);
-    throw new Error('Database failed to save order items: ' + itemsErr.message);
+    await db.from('online_orders').delete().eq('id', dbOrder.id);
+    throw makeHttpError('Database failed to save order items: ' + itemsErr.message, 500, 'DB_ERROR');
   }
 
   const orderNumber = dbOrder.order_number || `WS-ONL-${dbOrder.id.slice(0, 6).toUpperCase()}`;
@@ -335,30 +537,32 @@ export async function createPendingInternalOrder({ contact, delivery, validatedC
  * Links Razorpay Order ID to the internal order.
  * Strictly verifies and throws if linkage cannot be confirmed.
  */
-export async function linkRazorpayOrder(orderId, razorpayOrderId) {
+export async function linkRazorpayOrder(orderId, razorpayOrderId, { db = serverSupabase } = {}) {
   if (!orderId || !razorpayOrderId) {
-    throw new Error('Both orderId and razorpayOrderId are required to link order.');
+    throw makeHttpError('Both orderId and razorpayOrderId are required to link order.', 400, 'INVALID_INPUT');
   }
 
   // 1. Verify target order exists and check for prior conflicting linkage
-  const { data: existing, error: fetchErr } = await serverSupabase
+  const { data: existing, error: fetchErr } = await db
     .from('online_orders')
     .select('id, razorpay_order_id, payment_status')
     .eq('id', orderId)
     .single();
 
   if (fetchErr || !existing) {
-    throw new Error(`Internal order ${orderId} not found in database: ${fetchErr?.message || 'Empty lookup'}`);
+    throw makeHttpError(`Internal order ${orderId} not found in database: ${fetchErr?.message || 'Empty lookup'}`, 404, 'ORDER_NOT_FOUND');
   }
 
   if (existing.razorpay_order_id && existing.razorpay_order_id !== razorpayOrderId) {
-    throw new Error(
-      `Order ${orderId} is already associated with another Razorpay order: ${existing.razorpay_order_id}`
+    throw makeHttpError(
+      `Order ${orderId} is already associated with another Razorpay order: ${existing.razorpay_order_id}`,
+      409,
+      'ORDER_LINK_CONFLICT'
     );
   }
 
   // 2. Perform linkage update
-  const { data: updated, error } = await serverSupabase
+  const { data: updated, error } = await db
     .from('online_orders')
     .update({
       razorpay_order_id: razorpayOrderId,
@@ -371,191 +575,136 @@ export async function linkRazorpayOrder(orderId, razorpayOrderId) {
 
   if (error || !updated) {
     console.error('[Orders] Critical: Failed to link razorpay_order_id to order:', error?.message);
-    throw new Error(`Failed to link Razorpay Order ID to internal order: ${error?.message || 'No row updated'}`);
+    throw makeHttpError(`Failed to link Razorpay Order ID to internal order: ${error?.message || 'No row updated'}`, 500, 'DB_ERROR');
   }
 
   return updated;
 }
 
 /**
- * Idempotently and atomically marks an order as PAID, performs inventory deduction, and records payment.
- * Invokes the transactional PostgreSQL function finalize_online_order_payment.
- * Employs atomic conditional updates as a defense-in-depth barrier against concurrent double execution.
+ * Idempotently and atomically marks an order as PAID, deducts product/combo inventory,
+ * and records the payment ledger strictly through the PostgreSQL finalize_online_order_payment RPC.
+ * Never falls back to non-atomic client/JS inventory mutations.
  */
-export async function finalizePaidOrder({ orderId, razorpayOrderId, razorpayPaymentId, paymentMethod = 'Online' }) {
-  if (!razorpayPaymentId || !razorpayPaymentId.startsWith('pay_')) {
-    throw new Error(`Invalid Razorpay payment ID for finalization: ${razorpayPaymentId}`);
+export async function finalizePaidOrder(
+  { orderId, razorpayOrderId, razorpayPaymentId, paymentMethod = 'Online' },
+  { db = serverSupabase } = {}
+) {
+  if (!razorpayPaymentId || !String(razorpayPaymentId).startsWith('pay_')) {
+    throw makeHttpError(`Invalid Razorpay payment ID for finalization: ${razorpayPaymentId}`, 400, 'INVALID_PAYMENT_ID');
   }
 
   // 1. Resolve internal order ID
   let targetOrderId = orderId;
   let targetRzpOrderId = razorpayOrderId;
 
-  let query = serverSupabase.from('online_orders').select('*, online_order_items(*)');
+  let query = db.from('online_orders').select('*, online_order_items(*)');
   if (targetOrderId) {
     query = query.eq('id', targetOrderId);
   } else if (targetRzpOrderId) {
     query = query.eq('razorpay_order_id', targetRzpOrderId);
   } else {
-    throw new Error('orderId or razorpayOrderId must be provided to finalize order.');
+    throw makeHttpError('orderId or razorpayOrderId must be provided to finalize order.', 400, 'MISSING_ORDER_REF');
   }
 
   const { data: order, error: fetchErr } = await query.maybeSingle();
 
-  if (fetchErr || !order) {
-    throw new Error('Order not found in database: ' + (fetchErr?.message || 'Empty lookup'));
+  if (fetchErr) {
+    throw makeHttpError('Database error loading order: ' + fetchErr.message, 500, 'DB_ERROR');
+  }
+  if (!order) {
+    throw makeHttpError('Order not found in database.', 404, 'ORDER_NOT_FOUND');
+  }
+
+  if (['CANCELLED', 'RETURNED'].includes(String(order.order_status || '').toUpperCase())) {
+    throw makeHttpError('Cannot finalize a cancelled or returned order.', 409, 'ORDER_CANCELLED_OR_RETURNED');
   }
 
   targetOrderId = order.id;
   targetRzpOrderId = targetRzpOrderId || order.razorpay_order_id;
 
-  // 2. Early Idempotency Check: If already marked PAID, exit immediately
-  if (order.payment_status === 'PAID') {
-    return {
-      alreadyProcessed: true,
-      order,
-    };
+  if (!targetRzpOrderId || !order.razorpay_order_id || order.razorpay_order_id !== targetRzpOrderId) {
+    throw makeHttpError('Mismatched or missing Razorpay Order ID on internal order.', 400, 'ORDER_ID_MISMATCH');
   }
 
-  // 3. Attempt Execution via Transactional PostgreSQL RPC
-  try {
-    const { data: rpcResult, error: rpcErr } = await serverSupabase.rpc('finalize_online_order_payment', {
-      p_order_id: targetOrderId,
-      p_razorpay_order_id: targetRzpOrderId,
-      p_razorpay_payment_id: razorpayPaymentId,
-      p_payment_method: paymentMethod,
-    });
+  // 2. Always delegate to authoritative transactional PostgreSQL RPC (uses FOR UPDATE locking)
+  const { data: rpcResult, error: rpcErr } = await db.rpc('finalize_online_order_payment', {
+    p_order_id: targetOrderId,
+    p_razorpay_order_id: targetRzpOrderId,
+    p_razorpay_payment_id: razorpayPaymentId,
+    p_payment_method: paymentMethod,
+  });
 
-    if (!rpcErr && rpcResult?.success) {
-      const { data: finalizedOrder } = await serverSupabase
-        .from('online_orders')
-        .select('*, online_order_items(*)')
-        .eq('id', targetOrderId)
-        .single();
+  if (rpcErr) {
+    const msg = String(rpcErr.message || '');
+    const isRpcMissing =
+      rpcErr.code === 'PGRST202' ||
+      rpcErr.code === '42883' ||
+      msg.includes('Could not find the function') ||
+      (msg.includes('finalize_online_order_payment') && msg.includes('does not exist'));
 
-      return {
-        alreadyProcessed: Boolean(rpcResult.already_processed),
-        order: finalizedOrder || order,
-      };
+    if (isRpcMissing) {
+      console.error(
+        '[Orders] CRITICAL ACTION REQUIRED: PostgreSQL RPC finalize_online_order_payment is unavailable. Refusing non-atomic fallback so inventory cannot diverge. Deploy supabase/migrations/20261126_finalize_online_order_payment_rpc.sql.',
+        rpcErr
+      );
+      throw makeHttpError(
+        'Atomic order finalization RPC is unavailable. Apply the finalize_online_order_payment database migration.',
+        503,
+        'RPC_UNAVAILABLE'
+      );
     }
 
-    if (rpcErr && !rpcErr.message?.includes('function') && !rpcErr.message?.includes('does not exist')) {
-      console.error('[Orders] finalize_online_order_payment RPC reported error:', rpcErr);
-      throw new Error(`Database transaction failed: ${rpcErr.message}`);
-    }
-  } catch (rpcEx) {
-    if (!rpcEx.message?.includes('does not exist')) {
-      throw rpcEx;
-    }
+    const lowerMsg = msg.toLowerCase();
+    const isConflict =
+      lowerMsg.includes('insufficient') ||
+      lowerMsg.includes('already exists in payments') ||
+      lowerMsg.includes('already marked paid') ||
+      lowerMsg.includes('credited to another order') ||
+      lowerMsg.includes('cancelled or returned');
+
+    console.error('[Orders] finalize_online_order_payment RPC reported error:', rpcErr);
+    throw makeHttpError(
+      `Database transaction failed: ${msg}`,
+      isConflict ? 409 : 500,
+      isConflict ? 'FINALIZATION_CONFLICT' : 'RPC_FAILURE'
+    );
   }
 
-  // 4. Concurrency Guard: Atomic Conditional Transition
-  // Uses payment_status != 'PAID' in WHERE clause so only ONE concurrent thread can succeed
-  const now = new Date().toISOString();
-  const { data: transitionedOrder, error: transErr } = await serverSupabase
+  if (!rpcResult?.success) {
+    const reason = rpcResult?.error || 'Order finalization rejected by database transaction.';
+    const lowerReason = reason.toLowerCase();
+    const isConflict =
+      lowerReason.includes('already') ||
+      lowerReason.includes('cancelled') ||
+      lowerReason.includes('insufficient') ||
+      lowerReason.includes('ledger');
+    throw makeHttpError(reason, isConflict ? 409 : 400, 'FINALIZATION_REJECTED');
+  }
+
+  const { data: finalizedOrder } = await db
     .from('online_orders')
-    .update({
-      payment_status: 'PAID',
-      order_status: 'CONFIRMED',
-      razorpay_payment_id: razorpayPaymentId,
-      payment_reference: razorpayPaymentId,
-      payment_method: paymentMethod,
-      payment_verified_at: now,
-      updated_at: now,
-    })
-    .eq('id', order.id)
-    .neq('payment_status', 'PAID')
-    .select()
-    .maybeSingle();
-
-  // If transitionedOrder is null, another concurrent thread already finalized the order
-  if (!transitionedOrder) {
-    const { data: currentPaidOrder } = await serverSupabase
-      .from('online_orders')
-      .select('*, online_order_items(*)')
-      .eq('id', order.id)
-      .single();
-
-    return {
-      alreadyProcessed: true,
-      order: currentPaidOrder || order,
-    };
-  }
-
-  const orderNumber = transitionedOrder.order_number || `WS-ONL-${transitionedOrder.id.slice(0, 6).toUpperCase()}`;
-
-  // 5. Deduct inventory under single-thread guarantee
-  const items = order.online_order_items || [];
-  for (const item of items) {
-    const itemQty = Math.max(1, Number(item.quantity) || 1);
-
-    if (item.is_combo && item.combo_id) {
-      try {
-        await serverSupabase.rpc('sell_combo', {
-          p_combo_id: item.combo_id,
-          p_qty: itemQty,
-          p_channel: 'ONLINE',
-          p_reference: orderNumber,
-          p_performed_by: null,
-        });
-      } catch (e) {
-        console.warn('[Orders] sell_combo RPC note:', e.message);
-      }
-    } else if (item.product_id) {
-      try {
-        const { data: prod } = await serverSupabase
-          .from('products')
-          .select('current_stock')
-          .eq('id', item.product_id)
-          .single();
-
-        if (prod) {
-          const prev = Number(prod.current_stock) || 0;
-          const next = Math.max(0, prev - itemQty);
-          await serverSupabase.from('products').update({ current_stock: next }).eq('id', item.product_id);
-          await serverSupabase.from('inventory_movements').insert({
-            product_id: item.product_id,
-            movement_type: 'ONLINE_SALE',
-            quantity: itemQty,
-            previous_stock: prev,
-            new_stock: next,
-            reason: `ONLINE sale via Razorpay (${razorpayPaymentId})`,
-            reference_id: orderNumber,
-            channel: 'website',
-          });
-        }
-      } catch (e) {
-        console.warn('[Orders] Inventory movement note:', e.message);
-      }
-    }
-  }
-
-  // 6. Record payment in payments table
-  try {
-    await serverSupabase.from('payments').insert({
-      online_order_id: order.id,
-      amount: order.grand_total,
-      payment_method: paymentMethod,
-      reference: razorpayPaymentId,
-      payment_status: 'PAID',
-      razorpay_order_id: targetRzpOrderId,
-      razorpay_payment_id: razorpayPaymentId,
-    });
-  } catch (payErr) {
-    console.warn('[Orders] Payments table insert note:', payErr.message);
-  }
+    .select('*, online_order_items(*)')
+    .eq('id', targetOrderId)
+    .single();
 
   return {
-    alreadyProcessed: false,
-    order: transitionedOrder,
+    alreadyProcessed: Boolean(rpcResult.already_processed),
+    order: finalizedOrder || order,
   };
 }
 
 /**
- * Updates order to FAILED on payment failure.
+ * Updates order to FAILED on confirmed payment failure.
+ * Never overwrites an already-PAID or non-PENDING/fulfilled order.
  */
-export async function markOrderPaymentFailed({ orderId, razorpayOrderId, reason }) {
-  let query = serverSupabase.from('online_orders').update({
+export async function markOrderPaymentFailed(
+  { orderId, razorpayOrderId, reason },
+  { db = serverSupabase } = {}
+) {
+  if (!orderId && !razorpayOrderId) return;
+
+  let query = db.from('online_orders').update({
     payment_status: 'FAILED',
     notes: reason ? `Payment failed: ${reason}` : 'Payment failed on Razorpay checkout',
     updated_at: new Date().toISOString(),
@@ -563,12 +712,12 @@ export async function markOrderPaymentFailed({ orderId, razorpayOrderId, reason 
 
   if (orderId) {
     query = query.eq('id', orderId);
-  } else if (razorpayOrderId) {
+  } else {
     query = query.eq('razorpay_order_id', razorpayOrderId);
   }
 
-  // Only fail if not already confirmed/paid
-  query = query.neq('payment_status', 'PAID');
+  // Never downgrade already-paid or post-confirmation orders on late/out-of-order failure events
+  query = query.neq('payment_status', 'PAID').in('order_status', ['PENDING', 'AWAITING_PAYMENT']);
 
   const { error } = await query;
   if (error) {

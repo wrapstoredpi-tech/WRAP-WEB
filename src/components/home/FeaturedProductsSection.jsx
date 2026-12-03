@@ -507,9 +507,9 @@ export function FeaturedProductsSection({ products: propProducts = null }) {
         return;
       }
 
-      // Filter rejected or out-of-stock items
+      // Filter rejected or out-of-stock items using authoritative current_stock
       const eligibleRaw = rawProducts.filter((p) => {
-        const stock = Math.max(0, (p.current_stock || 0) - (p.reserved_stock || 0));
+        const stock = Math.max(0, Number(p.current_stock) || 0);
         return p.approval_status !== 'REJECTED' && stock > 0;
       });
 
@@ -552,7 +552,7 @@ export function FeaturedProductsSection({ products: propProducts = null }) {
           ? Math.round(((rawMrp - sellingPrice) / rawMrp) * 100)
           : 0;
         const discountPercentage = calculatedDiscount > 0 ? calculatedDiscount : (p.discount_percentage || 0);
-        const availableStock = Math.max(0, (p.current_stock || 0) - (p.reserved_stock || 0));
+        const availableStock = Math.max(0, Number(p.current_stock) || 0);
 
         return {
           id: p.id,

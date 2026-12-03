@@ -58,29 +58,7 @@ export function AdminLogin({ onLoginSuccess }) {
       return;
     }
 
-    // 1. Fallback master credential check (keeps operational admin fallback active)
-    if (cleanEmail === 'admin@wrapstore.com' && cleanPass === 'Wrapweb@2027') {
-      const authData = {
-        id: '04bdfe94-9e82-41f2-a55f-23be76b539a2',
-        email: cleanEmail,
-        fullName: 'Super Admin',
-        role: 'super_admin',
-        isActive: true,
-        authenticatedAt: new Date().toISOString(),
-      };
-
-      if (rememberMe) {
-        localStorage.setItem('wrapstore_admin_auth', JSON.stringify(authData));
-      } else {
-        sessionStorage.setItem('wrapstore_admin_auth', JSON.stringify(authData));
-      }
-
-      setIsLoading(false);
-      onLoginSuccess(authData);
-      return;
-    }
-
-    // 2. Supabase Auth + public.profiles verification
+    // 1. Supabase Auth + public.profiles verification (no client-side hardcoded credential bypass)
     if (!supabaseConfigured || !supabase) {
       setIsLoading(false);
       setError('Supabase connection is not configured on this client.');

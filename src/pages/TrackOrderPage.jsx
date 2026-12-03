@@ -185,14 +185,17 @@ export function TrackOrderPage() {
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live Tracking
                 </span>
               </div>
-              <h2 className="text-[20px] font-semibold text-[#141414] flex items-center gap-3">
-                Status:{' '}
+              <h2 className="text-[20px] font-semibold text-[#141414] flex flex-wrap items-center gap-2 sm:gap-3">
+                <span>Fulfillment:</span>
                 <span
                   className={
                     isCancelledOrRefunded ? 'text-red-600 font-bold' : 'text-[#B0521F]'
                   }
                 >
                   {result.order.status}
+                </span>
+                <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full border border-[#E5E5E3] bg-[#FAFAF9] text-[#141414]">
+                  Payment: {result.order.payment_status || 'PENDING'}
                 </span>
               </h2>
             </div>
@@ -236,17 +239,34 @@ export function TrackOrderPage() {
               </div>
 
               {/* Tracking number banner if shipped */}
-              {(result.order.tracking_number || result.order.courier_name) && (
+              {(result.order.tracking_number || result.order.courier_name || result.order.courier_partner) && (
                 <div className="mt-4 p-4 bg-[#eff6ff] border border-[#bfdbfe] rounded-[6px] flex items-start gap-3">
                   <Truck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
                   <div>
                     <h4 className="text-[14px] font-semibold text-blue-900">
                       Dispatched for delivery
                     </h4>
-                    <p className="text-[13px] text-blue-800 mt-0.5">
-                      Tracking Number:{' '}
-                      <strong className="font-mono">{result.order.tracking_number}</strong>
-                    </p>
+                    {(result.order.courier_partner || result.order.courier_name) && (
+                      <p className="text-[13px] text-blue-800 mt-0.5">
+                        Courier: <strong>{result.order.courier_partner || result.order.courier_name}</strong>
+                      </p>
+                    )}
+                    {result.order.tracking_number && (
+                      <p className="text-[13px] text-blue-800 mt-0.5">
+                        Tracking Number:{' '}
+                        <strong className="font-mono">{result.order.tracking_number}</strong>
+                      </p>
+                    )}
+                    {result.order.tracking_url && (
+                      <a
+                        href={result.order.tracking_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block mt-2 text-[12px] font-semibold text-blue-700 underline hover:text-blue-900"
+                      >
+                        Track on carrier website →
+                      </a>
+                    )}
                   </div>
                 </div>
               )}
@@ -265,8 +285,30 @@ export function TrackOrderPage() {
               {result.order.refund_status && result.order.refund_status !== 'NONE' && (
                 <p className="text-[12px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1 inline-block">
                   Refund Status: {result.order.refund_status}
+                  {result.order.refund_amount > 0 ? ` (${formatINR(result.order.refund_amount)})` : ''}
+                  {result.order.refund_id ? ` • Ref: ${result.order.refund_id}` : ''}
                 </p>
               )}
+            </div>
+          )}
+
+          {/* Status History Timeline */}
+          {Array.isArray(result.order.status_history) && result.order.status_history.length > 0 && (
+            <div className="p-4 bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] space-y-2">
+              <p className="text-[13px] font-semibold text-[#141414]">Status History</p>
+              <div className="space-y-1.5 text-[12px]">
+                {result.order.status_history.map((h, idx) => (
+                  <div key={h.id || idx} className="flex items-start justify-between gap-2 text-[#6B6B6B]">
+                    <span>
+                      <strong className="text-[#141414]">{h.to_status}</strong>
+                      {h.note ? ` — ${h.note}` : ''}
+                    </span>
+                    <span className="text-[11px] whitespace-nowrap">
+                      {h.created_at ? new Date(h.created_at).toLocaleString('en-IN') : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

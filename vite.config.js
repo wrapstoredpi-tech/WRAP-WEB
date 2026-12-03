@@ -10,10 +10,15 @@ function apiDevPlugin() {
         if (
           url === '/api/razorpay/create-order' ||
           url === '/api/razorpay/verify-payment' ||
+          url === '/api/razorpay/refund' ||
           url === '/api/webhooks/razorpay' ||
-          url === '/api/orders/lookup'
+          url === '/api/orders/lookup' ||
+          url === '/api/admin/orders' ||
+          url === '/api/admin/staff'
         ) {
           try {
+            const parsedUrl = new URL(req.url, 'http://localhost');
+            req.query = Object.fromEntries(parsedUrl.searchParams.entries());
             const chunks = [];
             for await (const chunk of req) {
               chunks.push(chunk);
@@ -44,11 +49,20 @@ function apiDevPlugin() {
             } else if (url === '/api/razorpay/verify-payment') {
               const mod = await import('./api/razorpay/verify-payment.js');
               handler = mod.default;
+            } else if (url === '/api/razorpay/refund') {
+              const mod = await import('./api/razorpay/refund.js');
+              handler = mod.default;
             } else if (url === '/api/webhooks/razorpay') {
               const mod = await import('./api/webhooks/razorpay.js');
               handler = mod.default;
             } else if (url === '/api/orders/lookup') {
               const mod = await import('./api/orders/lookup.js');
+              handler = mod.default;
+            } else if (url === '/api/admin/orders') {
+              const mod = await import('./api/admin/orders.js');
+              handler = mod.default;
+            } else if (url === '/api/admin/staff') {
+              const mod = await import('./api/admin/staff.js');
               handler = mod.default;
             }
 

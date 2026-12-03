@@ -20,6 +20,95 @@ export const ORDER_STATUS_STEPS = [
   'Delivered',
 ];
 
+export const ADMIN_FULFILLMENT_TRANSITIONS = {
+  CONFIRMED: 'PACKED',
+  PROCESSING: 'PACKED',
+  PACKED: 'SHIPPED',
+  READY_FOR_PICKUP: 'SHIPPED',
+  SHIPPED: 'DELIVERED',
+};
+
+export function getAllowedNextFulfillmentStatus(orderStatus, paymentStatus) {
+  const pay = String(paymentStatus || 'PENDING').trim().toUpperCase();
+  const status = String(orderStatus || 'PENDING').trim().toUpperCase();
+  if (pay !== 'PAID') return null;
+  return ADMIN_FULFILLMENT_TRANSITIONS[status] || null;
+}
+
+export function canCancelOrderInAdmin(orderStatus) {
+  const status = String(orderStatus || 'PENDING').trim().toUpperCase();
+  return ['PENDING', 'CONFIRMED', 'PROCESSING', 'PACKED', 'READY_FOR_PICKUP'].includes(status);
+}
+
+export function filterAdminOrders(
+  orders = [],
+  { search = '', orderStatus = 'ALL', paymentStatus = 'ALL', dateFrom = '', dateTo = '' } = {}
+) {
+  let result = Array.isArray(orders) ? [...orders] : [];
+
+  if (orderStatus && orderStatus !== 'ALL') {
+    const targetOrderStatus = String(orderStatus).trim().toUpperCase();
+    result = result.filter(
+      (o) => String(o.order_status || o.status || '').trim().toUpperCase() === targetOrderStatus
+    );
+  }
+
+  if (paymentStatus && paymentStatus !== 'ALL') {
+    const targetPaymentStatus = String(paymentStatus).trim().toUpperCase();
+    result = result.filter(
+      (o) => String(o.payment_status || 'PENDING').trim().toUpperCase() === targetPaymentStatus
+    );
+  }
+
+  if (dateFrom) {
+    const startMs = new Date(`${dateFrom}T00:00:00.000Z`).getTime();
+    if (!Number.isNaN(startMs)) {
+      result = result.filter((o) => {
+        const createdMs = new Date(o.createdAt || o.created_at || 0).getTime();
+        return createdMs >= startMs;
+      });
+    }
+  }
+
+  if (dateTo) {
+    const endMs = new Date(`${dateTo}T23:59:59.999Z`).getTime();
+    if (!Number.isNaN(endMs)) {
+      result = result.filter((o) => {
+        const createdMs = new Date(o.createdAt || o.created_at || 0).getTime();
+        return createdMs <= endMs;
+      });
+    }
+  }
+
+  const q = String(search || '').trim().toLowerCase();
+  if (q) {
+    result = result.filter((o) => {
+      const fields = [
+        o.order_number,
+        o.orderId,
+        o.contact?.name,
+        o.customer_name,
+        o.contact?.phone,
+        o.customer_phone,
+        o.contact?.email,
+        o.customer_email,
+        o.payment_reference,
+        o.razorpay_payment_id,
+        o.razorpay_order_id,
+        o.tracking_number,
+        o.delivery?.city,
+        o.shipping_address,
+      ];
+      if (fields.some((val) => String(val || '').toLowerCase().includes(q))) {
+        return true;
+      }
+      return (o.items || []).some((it) => String(it.name || it.product_name || '').toLowerCase().includes(q));
+    });
+  }
+
+  return result;
+}
+
 async function getClientAuthHeaders() {
   try {
     const { data } = await supabase.auth.getSession();
@@ -652,43 +741,198 @@ export async function trackOrder(orderId, phone) {
         status: displayStatus,
         allSteps: ORDER_STATUS_STEPS,
       };
-    } else if (data.error && data.error.includes('Phone number verification')) {
-      return {
-        success: false,
-        message: data.error,
-      };
     }
+    return {
+      success: false,
+      message: data.error || 'No order found with this order number and phone number.',
+    };
   } catch (apiErr) {
     console.warn('API order lookup error:', apiErr.message);
-  }
-
-  // 2. Fallback to localStorage cache for recently placed orders on this device
-  if (typeof window !== 'undefined') {
-    try {
-      const existingOrders = JSON.parse(localStorage.getItem(LOCAL_STORAGE_ORDERS_KEY) || '[]');
-      const localOrder = existingOrders.find((o) => {
-        const idMatch = (o.orderId || o.order_number || '').toUpperCase() === cleanOrderId.toUpperCase();
-        if (!idMatch) return false;
-        if (!cleanPhone) return true;
-        const orderPhone = (o.contact?.phone || o.customer_phone || '').replace(/\D/g, '');
-        return orderPhone.includes(cleanPhone) || cleanPhone.includes(orderPhone);
-      });
-
-      if (localOrder) {
-        return {
-          success: true,
-          order: localOrder,
-          status: localOrder.status || 'Payment received',
-          allSteps: ORDER_STATUS_STEPS,
-        };
-      }
-    } catch (e) {
-      console.warn('Error reading local orders:', e);
-    }
   }
 
   return {
     success: false,
     message: 'No order found with this order number and phone number.',
   };
+}
+
+/**
+ * Fetches authenticated customer's own order history directly from server-side Supabase lookup.
+ */
+export async function fetchCustomerOrderHistory() {
+  const authHeaders = await getClientAuthHeaders();
+  if (!authHeaders.Authorization) {
+    throw new Error('Authentication required to view order history.');
+  }
+
+  const res = await fetch('/api/orders/lookup', {
+    method: 'GET',
+    headers: {
+      ...authHeaders,
+    },
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Unable to load customer order history.');
+  }
+  return data.orders || [];
+}
+
+/**
+ * Cancels an unpaid PENDING customer order owned by the signed-in user.
+ */
+export async function cancelCustomerPendingOrder({ orderId, reason }) {
+  const authHeaders = await getClientAuthHeaders();
+  if (!authHeaders.Authorization) {
+    throw new Error('Please sign in to cancel your order.');
+  }
+
+  const res = await fetch('/api/orders/lookup', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({
+      action: 'cancel',
+      orderId,
+      reason,
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Unable to cancel order.');
+  }
+  return data;
+}
+
+/**
+ * Admin order management API clients (backed by Supabase via /api/admin/orders & /api/razorpay/refund).
+ */
+export async function fetchAdminOrders({ search = '', orderStatus = 'ALL', paymentStatus = 'ALL', dateFrom = '', dateTo = '' } = {}) {
+  const authHeaders = await getClientAuthHeaders();
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (orderStatus && orderStatus !== 'ALL') params.set('orderStatus', orderStatus);
+  if (paymentStatus && paymentStatus !== 'ALL') params.set('paymentStatus', paymentStatus);
+  if (dateFrom) params.set('dateFrom', dateFrom);
+  if (dateTo) params.set('dateTo', dateTo);
+
+  const qs = params.toString();
+  const res = await fetch(`/api/admin/orders${qs ? `?${qs}` : ''}`, {
+    method: 'GET',
+    headers: {
+      ...authHeaders,
+    },
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Failed to load admin orders from Supabase.');
+  }
+  return data.orders || [];
+}
+
+export async function transitionAdminOrderStatus({
+  orderId,
+  targetStatus,
+  trackingNumber = null,
+  courierName = null,
+  trackingUrl = null,
+  note = null,
+}) {
+  const authHeaders = await getClientAuthHeaders();
+  const res = await fetch('/api/admin/orders', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({
+      action: 'update_status',
+      orderId,
+      targetStatus,
+      trackingNumber,
+      courierName,
+      trackingUrl,
+      note,
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Failed to update fulfillment status.');
+  }
+  return data;
+}
+
+export async function saveAdminOrderTracking({ orderId, trackingNumber, courierName, trackingUrl }) {
+  const authHeaders = await getClientAuthHeaders();
+  const res = await fetch('/api/admin/orders', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({
+      action: 'update_tracking',
+      orderId,
+      trackingNumber,
+      courierName,
+      trackingUrl,
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Failed to save tracking details.');
+  }
+  return data;
+}
+
+export async function cancelAdminOrder({ orderId, reason, initiateRefund = false }) {
+  const authHeaders = await getClientAuthHeaders();
+  const res = await fetch('/api/admin/orders', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({
+      action: 'cancel',
+      orderId,
+      reason,
+      initiateRefund,
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Failed to cancel order.');
+  }
+  return data;
+}
+
+export async function initiateAdminRazorpayRefund({ orderId, amount = null, reason = '' }) {
+  const authHeaders = await getClientAuthHeaders();
+  const res = await fetch('/api/razorpay/refund', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify({
+      orderId,
+      ...(amount !== null && amount !== undefined ? { amount } : {}),
+      reason,
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || 'Failed to initiate Razorpay refund.');
+  }
+  return data;
 }

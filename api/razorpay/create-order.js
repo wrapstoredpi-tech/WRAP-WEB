@@ -1,132 +1,247 @@
 import { getRazorpayKeys, createRazorpayOrder } from '../_lib/razorpay.js';
-import { validateAndCalculateCart, createPendingInternalOrder, linkRazorpayOrder } from '../_lib/orders.js';
+import {
+  validateAndCalculateCart,
+  findOrCreatePendingOrder,
+  linkRazorpayOrder,
+  buildShippingAddress,
+} from '../_lib/orders.js';
 import { checkRateLimit } from '../_lib/rateLimit.js';
+import { serverSupabase } from '../_lib/supabase.js';
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Method not allowed. Use POST.' });
-  }
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PINCODE_REGEX = /^\d{6}$/;
 
-  // 0. Rate limiting protection
-  const rate = checkRateLimit(req, { limit: 25, windowMs: 60000 });
-  if (rate.isRateLimited) {
-    return res.status(429).json({ error: 'Too many order attempts. Please wait a moment before trying again.' });
-  }
+function buildCreateOrderFingerprint({
+  verifiedOnlineUserId,
+  cleanPhone,
+  cleanEmail,
+  shippingAddress,
+  items,
+  explicitKey,
+}) {
+  const canonicalItems = (items || [])
+    .map((it) => ({
+      id: it?.productId || it?.product?.id || it?.id || '',
+      isCombo: Boolean(it?.is_combo || it?.product?.is_combo),
+      qty: Number(it?.quantity) || 0,
+      model: String(it?.selected_model || it?.mobile_model || it?.product?.mobile_model || '').trim().toLowerCase(),
+      color: String(it?.selected_color || it?.color || '').trim().toLowerCase(),
+    }))
+    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
-  try {
-    const { contact, delivery, items } = req.body || {};
-
-    // 1. Basic Payload Validation
-    if (!contact || !contact.name || !contact.phone) {
-      return res.status(400).json({ error: 'Valid customer name and phone are required.' });
-    }
-
-    if (!delivery || !delivery.address || !delivery.city || !delivery.pincode) {
-      return res.status(400).json({ error: 'Complete delivery address and pincode are required.' });
-    }
-
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Cart items cannot be empty.' });
-    }
-
-    // 2. Customer Authentication Validation (Server-side)
-    let verifiedCustomerId = null;
-    let verifiedCustomerEmail = null;
-
-    const authHeader = req.headers.authorization || req.headers.Authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const { data: { user }, error: authErr } = await serverSupabase.auth.getUser(token);
-        if (!authErr && user) {
-          verifiedCustomerId = user.id;
-          verifiedCustomerEmail = user.email;
-
-          // Verify association with public.online_user
-          const { data: onlineUser } = await serverSupabase
-            .from('online_user')
-            .select('id, email, phone, full_name')
-            .eq('id', user.id)
-            .maybeSingle();
-
-          if (onlineUser) {
-            verifiedCustomerId = onlineUser.id;
-          }
-        }
-      } catch (authEx) {
-        console.warn('[create-order] Auth token check note:', authEx.message);
-      }
-    }
-
-    // 3. Fetch and calculate prices & availability securely from Supabase
-    const validatedCart = await validateAndCalculateCart(items, delivery.state);
-
-    if (validatedCart.grandTotal <= 0) {
-      return res.status(400).json({ error: 'Calculated payable amount must be greater than zero.' });
-    }
-
-    // 4. Create Pending Internal Order in Database
-    const orderContact = {
-      ...contact,
-      email: verifiedCustomerEmail || contact.email,
-    };
-
-    const { dbOrder } = await createPendingInternalOrder({
-      contact: orderContact,
-      delivery,
-      validatedCart,
-      customerId: verifiedCustomerId,
-    });
-
-    // 5. Create Order on Razorpay API (amount in paise)
-    const amountInPaise = Math.round(validatedCart.grandTotal * 100);
-    const rzpOrder = await createRazorpayOrder({
-      amountInPaise,
-      currency: 'INR',
-      receipt: dbOrder.order_number,
-      notes: {
-        internal_order_id: dbOrder.id,
-        order_number: dbOrder.order_number,
-        customer_id: verifiedCustomerId || 'guest',
-        customer_name: orderContact.name,
-        customer_phone: orderContact.phone,
-        customer_email: orderContact.email || '',
-      },
-    });
-
-    // 6. Associate Razorpay Order ID with Internal Order (Strict, rollback on failure)
-    try {
-      await linkRazorpayOrder(dbOrder.id, rzpOrder.id);
-    } catch (linkErr) {
-      console.error('[create-order] Critical: linkRazorpayOrder failed, deleting pending order:', linkErr.message);
-      await serverSupabase.from('online_orders').delete().eq('id', dbOrder.id);
-      throw new Error(`Failed to associate payment gateway session: ${linkErr.message}`);
-    }
-
-    const { keyId } = getRazorpayKeys();
-
-    return res.status(200).json({
-      success: true,
-      keyId,
-      razorpayOrderId: rzpOrder.id,
-      orderId: dbOrder.id,
-      orderNumber: dbOrder.order_number,
-      amount: rzpOrder.amount, // in paise
-      currency: 'INR',
-      subtotal: validatedCart.subtotal,
-      shippingFee: validatedCart.shippingFee,
-      total: validatedCart.grandTotal,
-      contact: {
-        name: contact.name,
-        email: contact.email || '',
-        phone: contact.phone,
-      },
-    });
-  } catch (err) {
-    console.error('[API create-order] Error creating order:', err);
-    return res.status(500).json({
-      error: err.message || 'An unexpected error occurred while creating order.',
-    });
-  }
+  return JSON.stringify({
+    key: explicitKey ? String(explicitKey).trim() : null,
+    user: verifiedOnlineUserId || null,
+    phone: cleanPhone,
+    email: cleanEmail || null,
+    address: shippingAddress,
+    items: canonicalItems,
+  });
 }
+
+export function createOrderHandler({
+  db = serverSupabase,
+  createRzpOrder = createRazorpayOrder,
+  getRzpKeys = getRazorpayKeys,
+  rateLimiter = checkRateLimit,
+} = {}) {
+  const inFlightOrders = new Map();
+
+  return async function handler(req, res) {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return res.status(405).json({ error: 'Method not allowed. Use POST.' });
+    }
+
+    // 0. Rate limiting protection
+    const rate = rateLimiter(req, { limit: 25, windowMs: 60000 });
+    if (rate.isRateLimited) {
+      return res.status(429).json({ error: 'Too many order attempts. Please wait a moment before trying again.' });
+    }
+
+    try {
+      const { contact, delivery, items, idempotencyKey } = req.body || {};
+
+      // 1. Strict Customer & Delivery Validation
+      const cleanName = String(contact?.name || '').trim();
+      const cleanPhone = String(contact?.phone || '').replace(/\D/g, '');
+      const cleanEmail = String(contact?.email || '').trim().toLowerCase();
+      const cleanAddress = String(delivery?.address || '').trim();
+      const cleanCity = String(delivery?.city || '').trim();
+      const cleanPincode = String(delivery?.pincode || '').trim();
+
+      if (cleanName.length < 2 || cleanName.length > 120) {
+        return res.status(400).json({ error: 'Valid customer name (2-120 characters) is required.' });
+      }
+      if (cleanPhone.length < 10 || cleanPhone.length > 15) {
+        return res.status(400).json({ error: 'Valid 10-digit customer phone number is required.' });
+      }
+      if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Invalid customer email format.' });
+      }
+      if (!cleanAddress || !cleanCity || !PINCODE_REGEX.test(cleanPincode)) {
+        return res.status(400).json({ error: 'Complete delivery address, city, and 6-digit pincode are required.' });
+      }
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: 'Cart items cannot be empty.' });
+      }
+
+      // 2. Customer Authentication Validation (Server-side)
+      let verifiedOnlineUserId = null;
+      let verifiedCustomerEmail = null;
+
+      const authHeader = req.headers?.authorization || req.headers?.Authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.split(' ')[1];
+        try {
+          const { data: { user }, error: authErr } = await db.auth.getUser(token);
+          if (!authErr && user) {
+            verifiedCustomerEmail = user.email;
+            const { data: onlineUser } = await db
+              .from('online_user')
+              .select('id, email, phone, full_name')
+              .eq('id', user.id)
+              .maybeSingle();
+
+            if (onlineUser) {
+              verifiedOnlineUserId = onlineUser.id;
+            }
+          }
+        } catch (authEx) {
+          console.warn('[create-order] Auth token check note:', authEx.message);
+        }
+      }
+
+      const effectiveEmail = (verifiedCustomerEmail || cleanEmail || '').trim().toLowerCase() || null;
+      const headerIdemKey = req.headers?.['idempotency-key'] || req.headers?.['Idempotency-Key'] || idempotencyKey;
+      const previewAddress = buildShippingAddress(
+        { address: cleanAddress, city: cleanCity, pincode: cleanPincode },
+        String(delivery?.state || 'Tamil Nadu').trim() || 'Tamil Nadu'
+      );
+
+      const inFlightKey = buildCreateOrderFingerprint({
+        verifiedOnlineUserId,
+        cleanPhone,
+        cleanEmail: effectiveEmail,
+        shippingAddress: previewAddress,
+        items,
+        explicitKey: headerIdemKey,
+      });
+
+      let workPromise = inFlightOrders.get(inFlightKey);
+      if (!workPromise) {
+        workPromise = (async () => {
+          // 3. Fetch and calculate prices & availability securely from Supabase
+          const validatedCart = await validateAndCalculateCart(items, delivery.state, { db });
+
+          if (validatedCart.grandTotal <= 0) {
+            const err = new Error('Calculated payable amount must be greater than zero.');
+            err.statusCode = 400;
+            throw err;
+          }
+
+          // 4. Reuse matching recent PENDING order or create a fresh PENDING order (zero stock deduction)
+          const orderContact = {
+            name: cleanName,
+            phone: cleanPhone,
+            email: effectiveEmail,
+          };
+
+          const { dbOrder, reused } = await findOrCreatePendingOrder(
+            {
+              contact: orderContact,
+              delivery: {
+                ...delivery,
+                address: cleanAddress,
+                city: cleanCity,
+                pincode: cleanPincode,
+              },
+              validatedCart,
+              onlineUserId: verifiedOnlineUserId,
+            },
+            { db }
+          );
+
+          const amountInPaise = Math.round(validatedCart.grandTotal * 100);
+          let razorpayOrderId = dbOrder.razorpay_order_id || null;
+          let razorpayAmount = amountInPaise;
+
+          // 5. Create Order on Razorpay API only if pending DB order does not already have one linked
+          if (!razorpayOrderId) {
+            let rzpOrder;
+            try {
+              rzpOrder = await createRzpOrder({
+                amountInPaise,
+                currency: 'INR',
+                receipt: dbOrder.order_number,
+                notes: {
+                  internal_order_id: dbOrder.id,
+                  order_number: dbOrder.order_number,
+                  online_user_id: verifiedOnlineUserId || 'guest',
+                  customer_name: orderContact.name,
+                  customer_phone: orderContact.phone,
+                  customer_email: orderContact.email || '',
+                },
+              });
+            } catch (rzpErr) {
+              if (!reused) {
+                await db.from('online_orders').delete().eq('id', dbOrder.id);
+              }
+              throw rzpErr;
+            }
+
+            razorpayOrderId = rzpOrder.id;
+            razorpayAmount = rzpOrder.amount ?? amountInPaise;
+
+            // 6. Associate Razorpay Order ID with Internal Order (Strict, rollback new order on failure)
+            try {
+              await linkRazorpayOrder(dbOrder.id, razorpayOrderId, { db });
+            } catch (linkErr) {
+              console.error('[create-order] Critical: linkRazorpayOrder failed:', linkErr.message);
+              if (!reused) {
+                await db.from('online_orders').delete().eq('id', dbOrder.id);
+              }
+              throw new Error(`Failed to associate payment gateway session: ${linkErr.message}`);
+            }
+          }
+
+          const { keyId } = getRzpKeys();
+
+          return {
+            success: true,
+            reused: Boolean(reused && dbOrder.razorpay_order_id),
+            keyId,
+            razorpayOrderId,
+            orderId: dbOrder.id,
+            orderNumber: dbOrder.order_number,
+            amount: razorpayAmount,
+            currency: 'INR',
+            subtotal: validatedCart.subtotal,
+            shippingFee: validatedCart.shippingFee,
+            total: validatedCart.grandTotal,
+            contact: {
+              name: cleanName,
+              email: cleanEmail || '',
+              phone: cleanPhone,
+            },
+          };
+        })().finally(() => {
+          inFlightOrders.delete(inFlightKey);
+        });
+
+        inFlightOrders.set(inFlightKey, workPromise);
+      }
+
+      const payload = await workPromise;
+      return res.status(200).json(payload);
+    } catch (err) {
+      const status = err?.statusCode || 500;
+      console.error('[API create-order] Error creating order:', err);
+      return res.status(status).json({
+        error: err.message || 'An unexpected error occurred while creating order.',
+      });
+    }
+  };
+}
+
+export default createOrderHandler();

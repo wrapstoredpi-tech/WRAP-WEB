@@ -8,7 +8,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { formatINR } from '../lib/currency';
 import { groupOrderItems, CompactComboComponentList } from '../components/cart/OrderItemsList';
-import { ORDER_STATUS_STEPS, mapDbStatusToDisplay } from '../lib/checkout';
+import { ORDER_STATUS_STEPS, mapDbStatusToDisplay, fetchCustomerOrderHistory, cancelCustomerPendingOrder } from '../lib/checkout';
 import { policies, getDeliveryLine } from '../config/policies';
 
 const OrderConfirmedScene = lazy(() => import('../components/order/OrderConfirmedScene'));
@@ -21,6 +21,8 @@ export function AccountPage() {
   const activeTab = searchParams.get('tab') || 'orders';
   const [userOrders, setUserOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
+  const [ordersError, setOrdersError] = useState('');
+  const [cancellingOrderId, setCancellingOrderId] = useState(null);
   const [expandedOrderIds, setExpandedOrderIds] = useState(() => new Set());
 
   const toggleOrderAccordion = (orderNum) => {
@@ -78,125 +80,70 @@ export function AccountPage() {
     }
   }, [customerProfile, user]);
 
+  const loadCustomerOrders = async () => {
+    setLoadingOrders(true);
+    setOrdersError('');
+    try {
+      const orders = await fetchCustomerOrderHistory();
+      setUserOrders(orders);
+    } catch (e) {
+      console.warn('Error loading user orders:', e);
+      setOrdersError(e.message || 'Unable to load your order history right now.');
+    } finally {
+      setLoadingOrders(false);
+    }
+  };
+
   useEffect(() => {
-    async function loadOrders() {
-      setLoadingOrders(true);
-      try {
-        const local = JSON.parse(localStorage.getItem('wrapstore_orders_v2') || '[]');
-        const userEmail = (user?.email || '').toLowerCase().trim();
-        const userPhone = (customerProfile?.phone || user?.user_metadata?.phone || '').replace(/\D/g, '');
+    if (user?.id) {
+      loadCustomerOrders();
+    }
+  }, [user?.id]);
 
-        let matchedLocal = local.filter((o) => {
-          const oEmail = (o.contact?.email || '').toLowerCase().trim();
-          const oPhone = (o.contact?.phone || '').replace(/\D/g, '');
-          return (userEmail && oEmail === userEmail) || (userPhone && oPhone && oPhone.includes(userPhone));
-        });
-
-        const queryFilters = [];
-        if (userEmail) queryFilters.push(`customer_email.eq.${userEmail}`);
-        if (userPhone) queryFilters.push(`customer_phone.eq.${userPhone}`);
-
-        if (queryFilters.length > 0) {
-          const { data: dbOrders } = await supabase
-            .from('online_orders')
-            .select('*, online_order_items(*)')
-            .or(queryFilters.join(','))
-            .order('created_at', { ascending: false });
-
-          if (dbOrders && dbOrders.length > 0) {
-            const formattedDb = dbOrders.map((o) => ({
-              id: o.id,
-              order_number: o.order_number,
-              orderId: o.order_number,
-              createdAt: o.created_at,
-              status: o.order_status,
-              payment_status: o.payment_status,
-              shipping_address: o.shipping_address,
-              shipping_state: o.shipping_state,
-              tracking_number: o.tracking_number,
-              courier_partner: o.courier_partner || o.courier_name,
-              tracking_url: o.tracking_url,
-              cancelled_reason: o.cancelled_reason,
-              refund_status: o.refund_status,
-              total: Number(o.grand_total || 0),
-              subtotal: Number(o.subtotal || 0),
-              shipping_amount: Number(o.shipping_amount || 0),
-              items: (o.online_order_items || []).map((it) => ({
-                name: it.product_name,
-                product_name: it.product_name,
-                product_id_code: it.product_id_code,
-                product_id: it.product_id,
-                price: Number(it.unit_price || 0),
-                unit_price: Number(it.unit_price || 0),
-                quantity: it.quantity,
-                line_total: Number(it.line_total || 0),
-                selected_model: it.mobile_model,
-                mobile_model: it.mobile_model,
-                color: it.color || it.selected_color || '',
-                combo_id: it.combo_id,
-                combo_name: it.combo_name,
-                is_combo: it.is_combo || it.product_type === 'combo',
-                components: it.combo_components || [],
-              })),
-            }));
-
-            const formattedLocal = matchedLocal.map((o) => ({
-              id: o.order_number || o.orderId,
-              order_number: o.order_number || o.orderId,
-              orderId: o.order_number || o.orderId,
-              createdAt: o.createdAt || new Date().toISOString(),
-              status: o.status || 'CONFIRMED',
-              payment_status: 'PAID',
-              shipping_address: [o.delivery?.address, o.delivery?.city, o.delivery?.state, o.delivery?.pincode].filter(Boolean).join(', '),
-              shipping_state: o.delivery?.state,
-              tracking_number: o.tracking_number || null,
-              courier_partner: o.courier_partner || null,
-              total: Number(o.total || 0),
-              subtotal: Number(o.subtotal || 0),
-              items: o.items || [],
-            }));
-
-            const seen = new Set();
-            const merged = [];
-            [...formattedDb, ...formattedLocal].forEach((ord) => {
-              const num = ord.order_number || ord.orderId;
-              if (num && !seen.has(num)) {
-                seen.add(num);
-                merged.push(ord);
-              }
-            });
-            setUserOrders(merged);
-            setLoadingOrders(false);
-            return;
-          }
+  // Live refresh when an order belonging to this customer is updated in Supabase
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel(`account-orders-${user.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'online_orders',
+          filter: `online_user_id=eq.${user.id}`,
+        },
+        () => {
+          loadCustomerOrders();
         }
+      )
+      .subscribe();
 
-        setUserOrders(matchedLocal.map((o) => ({
-          id: o.order_number || o.orderId,
-          order_number: o.order_number || o.orderId,
-          orderId: o.order_number || o.orderId,
-          createdAt: o.createdAt || new Date().toISOString(),
-          status: o.status || 'CONFIRMED',
-          payment_status: 'PAID',
-          shipping_address: [o.delivery?.address, o.delivery?.city, o.delivery?.state, o.delivery?.pincode].filter(Boolean).join(', '),
-          shipping_state: o.delivery?.state,
-          tracking_number: o.tracking_number || null,
-          courier_partner: o.courier_partner || null,
-          total: Number(o.total || 0),
-          subtotal: Number(o.subtotal || 0),
-          items: o.items || [],
-        })));
-      } catch (e) {
-        console.warn('Error loading user orders:', e);
-      } finally {
-        setLoadingOrders(false);
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
+
+  const handleCancelUnpaidOrder = async (ord) => {
+    if (!ord?.id) return;
+    setCancellingOrderId(ord.id);
+    setOrdersError('');
+    try {
+      const res = await cancelCustomerPendingOrder({
+        orderId: ord.id,
+        reason: 'Cancelled by customer before payment',
+      });
+      if (res?.order) {
+        setUserOrders((prev) => prev.map((item) => (item.id === res.order.id ? res.order : item)));
+      } else {
+        await loadCustomerOrders();
       }
+    } catch (err) {
+      setOrdersError(err.message || 'Unable to cancel order.');
+    } finally {
+      setCancellingOrderId(null);
     }
-
-    if (user) {
-      loadOrders();
-    }
-  }, [user, customerProfile]);
+  };
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -385,6 +332,13 @@ export function AccountPage() {
                 </Link>
               </div>
 
+              {ordersError && (
+                <div className="p-3 bg-[#F9EDE7] border border-[#B0521F] rounded-[6px] text-[#B0521F] text-[13px] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{ordersError}</span>
+                </div>
+              )}
+
               {loadingOrders ? (
                 <div className="p-8 text-center text-[#737373] text-[14px]">
                   Loading order history...
@@ -427,13 +381,26 @@ export function AccountPage() {
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                              <span
+                                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                                  ord.payment_status === 'PAID'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : ord.payment_status === 'REFUNDED'
+                                      ? 'bg-slate-100 text-slate-700 border-slate-300'
+                                      : ord.payment_status === 'FAILED'
+                                        ? 'bg-red-50 text-red-700 border-red-200'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}
+                              >
+                                Pay: {ord.payment_status || 'PENDING'}
+                              </span>
                               <span className={`text-[12px] font-semibold px-2.5 py-0.5 rounded-full border ${
                                 isCancelledOrRefunded
                                   ? 'bg-red-50 text-red-700 border-red-200'
                                   : 'bg-white border-[#E5E5E3] text-[#141414]'
                               }`}>
-                                {ord.status || 'CONFIRMED'}
+                                {ord.order_status || ord.status || 'CONFIRMED'}
                               </span>
                               <span className="font-bold text-[#141414] tabular-nums">
                                 {formatINR(ord.total || 0)}
@@ -499,10 +466,13 @@ export function AccountPage() {
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live Tracking
                                   </span>
                                 </div>
-                                <h3 className="text-[18px] sm:text-[20px] font-semibold text-[#141414] flex items-center gap-2 mt-1">
-                                  Status:{' '}
+                                <h3 className="text-[18px] sm:text-[20px] font-semibold text-[#141414] flex flex-wrap items-center gap-2 mt-1">
+                                  <span>Fulfillment:</span>
                                   <span className={isCancelledOrRefunded ? 'text-red-600 font-bold' : 'text-[#B0521F]'}>
                                     {displayStatus}
+                                  </span>
+                                  <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full border border-[#E5E5E3] bg-[#FAFAF9] text-[#141414]">
+                                    Payment: {ord.payment_status || 'PENDING'}
                                   </span>
                                 </h3>
                               </div>
@@ -590,8 +560,49 @@ export function AccountPage() {
                                 {ord.refund_status && ord.refund_status !== 'NONE' && (
                                   <p className="text-[12px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1 inline-block">
                                     Refund Status: {ord.refund_status}
+                                    {ord.refund_amount > 0 ? ` (${formatINR(ord.refund_amount)})` : ''}
+                                    {ord.refund_id ? ` • Ref: ${ord.refund_id}` : ''}
                                   </p>
                                 )}
+                              </div>
+                            )}
+
+                            {/* Safe Cancel action ONLY for unpaid PENDING orders */}
+                            {(ord.order_status || ord.status) === 'PENDING' &&
+                              ord.payment_status !== 'PAID' &&
+                              !isCancelledOrRefunded && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] text-[12px]">
+                                  <span className="text-[#6B6B6B]">
+                                    This checkout has not been paid yet and can be cancelled safely.
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={cancellingOrderId === ord.id}
+                                    onClick={() => handleCancelUnpaidOrder(ord)}
+                                    className="px-3 py-1.5 rounded-[4px] border border-red-300 bg-red-50 text-red-700 font-semibold hover:bg-red-100 cursor-pointer disabled:opacity-50"
+                                  >
+                                    {cancellingOrderId === ord.id ? 'Cancelling...' : 'Cancel Unpaid Order'}
+                                  </button>
+                                </div>
+                              )}
+
+                            {/* Status History Timeline */}
+                            {Array.isArray(ord.status_history) && ord.status_history.length > 0 && (
+                              <div className="p-4 bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] space-y-2">
+                                <p className="text-[13px] font-semibold text-[#141414]">Order Timeline</p>
+                                <div className="space-y-1.5 text-[12px]">
+                                  {ord.status_history.map((h, hIdx) => (
+                                    <div key={h.id || hIdx} className="flex items-start justify-between gap-2 text-[#6B6B6B]">
+                                      <span>
+                                        <strong className="text-[#141414]">{h.to_status}</strong>
+                                        {h.note ? ` — ${h.note}` : ''}
+                                      </span>
+                                      <span className="text-[11px] whitespace-nowrap">
+                                        {h.created_at ? new Date(h.created_at).toLocaleString('en-IN') : ''}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
                               </div>
                             )}
 

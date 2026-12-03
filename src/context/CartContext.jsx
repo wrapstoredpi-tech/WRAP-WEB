@@ -202,13 +202,20 @@ export function useHydratedCart(products = []) {
         if (product.is_combo) {
           const rawComboItems = Array.isArray(product.combo_items) ? product.combo_items : [];
 
-          // Derive component list, photos, names, and stock live from productMap
+          // Derive component list and aggregate duplicate component IDs before computing availability
+          const aggregatedQtyByProd = new Map();
           const components = rawComboItems.map((ci) => {
             const compProd = productMap[ci.product_id];
             const stock = compProd
-              ? Math.max(0, compProd.available_stock ?? compProd.current_stock ?? 0)
+              ? Math.max(0, Number(compProd.current_stock ?? compProd.available_stock ?? 0))
               : 0;
             const qtyPerCombo = Math.max(1, Number(ci.qty_per_combo ?? ci.unit_quantity ?? 1) || 1);
+            if (ci.product_id) {
+              const prev = aggregatedQtyByProd.get(ci.product_id) || { stock, qtyPerCombo: 0 };
+              prev.qtyPerCombo += qtyPerCombo;
+              prev.stock = stock;
+              aggregatedQtyByProd.set(ci.product_id, prev);
+            }
             return {
               product_id: ci.product_id,
               name: compProd?.name || ci.product_name || 'Component Item',
@@ -223,9 +230,13 @@ export function useHydratedCart(products = []) {
             };
           });
 
-          // Availability = min over components of floor(stock / allotted_qty)
-          const comboAvailability = components.length > 0
-            ? Math.min(...components.map((c) => c.maxCombosPossible))
+          // Availability = min over unique components of floor(current_stock / sum(qty_per_combo))
+          const comboAvailability = aggregatedQtyByProd.size > 0
+            ? Math.min(
+                ...Array.from(aggregatedQtyByProd.values()).map((entry) =>
+                  Math.floor(entry.stock / entry.qtyPerCombo)
+                )
+              )
             : 0;
 
           const isOutOfStock = comboAvailability === 0;

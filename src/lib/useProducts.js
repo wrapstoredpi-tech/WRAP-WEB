@@ -277,9 +277,9 @@ export function normaliseProduct(raw, imagesMap = {}, catMap = {}, subMap = {}) 
     raw_mrp: rawMrp,
     discount_percentage: raw.discount_percentage || 0,
     gst_percentage: raw.gst_percentage || 18,
-    // Stock — view's precomputed fields
-    available_stock: raw.available_stock,
-    current_stock: raw.available_stock,  // alias for legacy UI reads
+    // Stock — authoritative current_stock
+    available_stock: Math.max(0, Number(raw.current_stock ?? raw.available_stock ?? 0)),
+    current_stock: Math.max(0, Number(raw.current_stock ?? raw.available_stock ?? 0)),
     stock_status: raw.stock_status,      // 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK'
     // Images (real public_url values)
     image_url,                           // primary or placeholder
@@ -544,14 +544,37 @@ export function normaliseCombo(
   const discount_percentage =
     mrp > selling_price ? Math.round(((mrp - selling_price) / mrp) * 100) : 0;
 
-  const stockList = items.map((it) => {
-    const prod = productsMap[it.product_id];
-    if (prod && (prod.available_stock !== undefined || prod.current_stock !== undefined)) {
-      return Math.max(0, Number(prod.available_stock ?? prod.current_stock ?? 0));
+  // Aggregate duplicate product_id components and compute MIN(FLOOR(current_stock / qty_per_combo))
+  const aggregatedByProduct = new Map();
+  for (const it of items) {
+    if (!it?.product_id) continue;
+    const qtyPerCombo = Math.max(1, Number(it.qty_per_combo ?? it.unit_quantity ?? it.quantity ?? 1) || 1);
+    aggregatedByProduct.set(
+      it.product_id,
+      (aggregatedByProduct.get(it.product_id) || 0) + qtyPerCombo
+    );
+  }
+
+  let available_stock = 0;
+  if (aggregatedByProduct.size > 0) {
+    let minCombos = Infinity;
+    for (const [compProdId, totalQtyPerCombo] of aggregatedByProduct.entries()) {
+      const prod = productsMap[compProdId];
+      if (prod && (prod.current_stock !== undefined || prod.available_stock !== undefined)) {
+        if (prod.is_active === false || prod.approval_status === 'REJECTED') {
+          minCombos = 0;
+          break;
+        }
+        const compStock = Math.max(0, Number(prod.current_stock ?? prod.available_stock ?? 0));
+        minCombos = Math.min(minCombos, Math.floor(compStock / totalQtyPerCombo));
+      } else {
+        const fallbackItem = items.find((i) => i.product_id === compProdId);
+        const fallbackAllotted = Math.max(0, Number(fallbackItem?.allotted_qty ?? 0));
+        minCombos = Math.min(minCombos, fallbackAllotted);
+      }
     }
-    return Math.max(0, Number(it.allotted_qty ?? 0));
-  });
-  const available_stock = stockList.length > 0 ? Math.min(...stockList) : 0;
+    available_stock = minCombos === Infinity ? 0 : minCombos;
+  }
 
   return {
     id: rawCombo.id,
