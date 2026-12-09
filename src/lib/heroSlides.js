@@ -7,10 +7,10 @@ const SYSTEM_RECORD_KEY = '__WRAPSTORE_HERO_SLIDES__';
 let inMemorySlides = null;
 
 /**
- * Returns the current active hero slider slides synchronously.
- * Reads memory cache -> localStorage cache -> default slides in homeConfig.
+ * Returns cached hero slider slides synchronously (memory cache -> localStorage cache).
+ * Returns [] if no cached slides exist, avoiding flashing stale default banners while loading.
  */
-export function getHeroSlides() {
+export function getCachedHeroSlidesOnly() {
   if (inMemorySlides && inMemorySlides.length > 0) {
     return inMemorySlides;
   }
@@ -31,6 +31,19 @@ export function getHeroSlides() {
     } catch (e) {
       console.warn('[heroSlides] Failed to read from localStorage:', e);
     }
+  }
+
+  return [];
+}
+
+/**
+ * Returns the current active hero slider slides synchronously.
+ * Reads memory cache -> localStorage cache -> default slides in homeConfig.
+ */
+export function getHeroSlides() {
+  const cached = getCachedHeroSlidesOnly();
+  if (cached.length > 0) {
+    return cached;
   }
 
   return homeConfig.heroSlider?.slides || [];

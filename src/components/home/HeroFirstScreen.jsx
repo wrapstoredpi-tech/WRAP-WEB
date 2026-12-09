@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Volume2, VolumeX } from 'lucide-react';
 import { useIntro } from '../../context/IntroContext';
 import { useIntroReveal } from '../../hooks/useIntroReveal';
-import { getHeroSlides, fetchHeroSlides } from '../../lib/heroSlides';
+import { getHeroSlides, getCachedHeroSlidesOnly, fetchHeroSlides } from '../../lib/heroSlides';
 import { modelToSlug } from '../../lib/models';
 
 /**
@@ -93,7 +93,7 @@ export function HeroFirstScreen() {
   const { isIntroDone } = useIntro();
   const heroRevealStyle = useIntroReveal(80);
 
-  const [slides, setSlides] = useState(() => getHeroSlides());
+  const [slides, setSlides] = useState(() => getCachedHeroSlidesOnly());
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
@@ -102,13 +102,16 @@ export function HeroFirstScreen() {
   useEffect(() => {
     let isMounted = true;
     fetchHeroSlides().then((dbSlides) => {
-      if (isMounted && Array.isArray(dbSlides) && dbSlides.length > 0) {
+      if (!isMounted) return;
+      const resolvedSlides =
+        Array.isArray(dbSlides) && dbSlides.length > 0 ? dbSlides : getHeroSlides();
+      if (Array.isArray(resolvedSlides) && resolvedSlides.length > 0) {
         setSlides((prevSlides) => {
-          if (!prevSlides || prevSlides.length !== dbSlides.length) {
-            return dbSlides;
+          if (!prevSlides || prevSlides.length !== resolvedSlides.length) {
+            return resolvedSlides;
           }
           const isSame = prevSlides.every((s, i) => {
-            const d = dbSlides[i];
+            const d = resolvedSlides[i];
             return (
               s.id === d.id &&
               s.image === d.image &&
@@ -118,7 +121,7 @@ export function HeroFirstScreen() {
               (s.link || s.link_url) === (d.link || d.link_url)
             );
           });
-          return isSame ? prevSlides : dbSlides;
+          return isSame ? prevSlides : resolvedSlides;
         });
       }
     });
