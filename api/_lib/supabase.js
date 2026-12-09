@@ -2,8 +2,8 @@ import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 
-// Load .env automatically if running locally outside of Vercel/Vite
-if (!process.env.VITE_SUPABASE_URL && !process.env.SUPABASE_URL) {
+// Load .env automatically if running locally outside of Vercel or when Vite only loaded VITE_* vars
+if (!process.env.SUPABASE_SERVICE_ROLE_KEY || (!process.env.VITE_SUPABASE_URL && !process.env.SUPABASE_URL)) {
   try {
     const envPath = path.resolve(process.cwd(), '.env');
     if (fs.existsSync(envPath)) {
@@ -14,7 +14,13 @@ if (!process.env.VITE_SUPABASE_URL && !process.env.SUPABASE_URL) {
           const eqIdx = trimmed.indexOf('=');
           if (eqIdx !== -1) {
             const key = trimmed.slice(0, eqIdx).trim();
-            const val = trimmed.slice(eqIdx + 1).trim();
+            let val = trimmed.slice(eqIdx + 1).trim();
+            if (
+              (val.startsWith('"') && val.endsWith('"')) ||
+              (val.startsWith("'") && val.endsWith("'"))
+            ) {
+              val = val.slice(1, -1);
+            }
             if (!process.env[key]) {
               process.env[key] = val;
             }
@@ -28,18 +34,15 @@ if (!process.env.VITE_SUPABASE_URL && !process.env.SUPABASE_URL) {
 }
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_ANON_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY;
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!supabaseUrl || !supabaseKey) {
-  console.warn(
-    '[Server Supabase] Missing SUPABASE_URL / VITE_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY / VITE_SUPABASE_ANON_KEY.'
+  throw new Error(
+    '[Server Supabase] Missing SUPABASE_URL / VITE_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Refusing to fall back to anon key.'
   );
 }
 
-export const serverSupabase = createClient(supabaseUrl || 'https://placeholder.supabase.co', supabaseKey || 'placeholder', {
+export const serverSupabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
     persistSession: false,
     autoRefreshToken: false,

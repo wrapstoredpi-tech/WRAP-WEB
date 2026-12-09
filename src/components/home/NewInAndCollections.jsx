@@ -18,6 +18,14 @@ export function NewInAndCollections() {
 
   // Category pill horizontal scrolling controls (matching Featured Products)
   const pillContainerRef = useRef(null);
+  const collectionsScrollRef = useRef(null);
+
+  const handleCollectionsScroll = useCallback((direction) => {
+    const el = collectionsScrollRef.current;
+    if (!el) return;
+    const distance = direction === 'left' ? -380 : 380;
+    el.scrollBy({ left: distance, behavior: 'smooth' });
+  }, []);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -292,7 +300,7 @@ export function NewInAndCollections() {
         {/* ─── TIER A: NEW IN ──────────────────────────────────────────────── */}
         <div>
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div className="mb-6">
             <div>
               <h2 className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
                 New in
@@ -301,15 +309,6 @@ export function NewInAndCollections() {
                 The latest drops, sorted the way you shop.
               </p>
             </div>
-
-            {/* View All New CTA (Desktop / Tablet) */}
-            <Link
-              to="/?sortBy=newest"
-              className="hidden sm:inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#141414] hover:bg-[#2A2A2A] text-white font-sans text-[14px] font-medium transition-colors duration-200 self-start md:self-auto shrink-0 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2 cursor-pointer group"
-            >
-              <span>View All New</span>
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-            </Link>
           </div>
 
           {/* Category Filter Bar with Horizontal Carousel Controls (matching Featured Products) */}
@@ -374,27 +373,24 @@ export function NewInAndCollections() {
             </div>
           )}
 
-          {/* 4-Card Grid (4 cols desktop, 2 cols mobile) */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {/* Horizontal Scrollable Row */}
+          <div
+            className="flex items-stretch gap-3 sm:gap-4 overflow-x-auto scroll-smooth pb-4 pt-1.5 no-scrollbar"
+            style={{ scrollSnapType: 'x mandatory' }}
+          >
             {displayProducts.map((product) => (
-              <ProductCard
+              <div
                 key={product.id}
-                product={product}
-                badge="New"
-                infoLine={getCardInfoLine(product)}
-              />
+                className="w-[180px] sm:w-[240px] lg:w-[285px] flex-shrink-0"
+                style={{ scrollSnapAlign: 'start' }}
+              >
+                <ProductCard
+                  product={product}
+                  badge="New"
+                  infoLine={getCardInfoLine(product)}
+                />
+              </div>
             ))}
-          </div>
-
-          {/* Mobile-only CTA button placed after all cards (matching Featured Products) */}
-          <div className="mt-6 flex sm:hidden justify-center">
-            <Link
-              to="/?sortBy=newest"
-              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#141414] hover:bg-[#2A2A2A] text-white font-sans text-[14px] font-medium transition-colors duration-200 shadow-sm group focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2 active:scale-[0.98]"
-            >
-              <span>View All New</span>
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-            </Link>
           </div>
         </div>
 
@@ -402,18 +398,41 @@ export function NewInAndCollections() {
         {activeCollections.length > 0 && (
           <div className="mt-16 md:mt-[72px]">
             {/* Section Header */}
-            <div className="mb-6 sm:mb-8">
-              <h2 className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
-                Trending collections
-              </h2>
-              <p className="text-[14px] sm:text-[15px] text-[#5A5A5A] mt-1">
-                Shop a look across every model.
-              </p>
+            <div className="flex items-end justify-between gap-4 mb-6 sm:mb-8">
+              <div>
+                <h2 className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
+                  Trending collections
+                </h2>
+                <p className="text-[14px] sm:text-[15px] text-[#5A5A5A] mt-1">
+                  Shop a look across every model.
+                </p>
+              </div>
+
+              {/* Desktop Round Scroll Buttons */}
+              <div className="hidden md:flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCollectionsScroll('left')}
+                  aria-label="Scroll trending collections left"
+                  className="w-10 h-10 rounded-full border border-[#E7E5E0] hover:border-[#141414] flex items-center justify-center text-[#141414] transition-colors cursor-pointer bg-white shadow-2xs hover:shadow-xs active:scale-95"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCollectionsScroll('right')}
+                  aria-label="Scroll trending collections right"
+                  className="w-10 h-10 rounded-full border border-[#E7E5E0] hover:border-[#141414] flex items-center justify-center text-[#141414] transition-colors cursor-pointer bg-white shadow-2xs hover:shadow-xs active:scale-95"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            {/* Collection Cards (3-column grid desktop, 2-col tablet, swipeable on mobile) */}
+            {/* Collection Cards (Horizontal Scrollable Row) */}
             <div
-              className="flex md:grid md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 overflow-x-auto md:overflow-visible scroll-smooth pb-4 md:pb-0 -mx-4 px-4 md:mx-0 md:px-0 no-scrollbar"
+              ref={collectionsScrollRef}
+              className="flex items-stretch gap-4 md:gap-6 overflow-x-auto scroll-smooth pb-4 pt-1.5 no-scrollbar"
               style={{ scrollSnapType: 'x mandatory' }}
             >
               {activeCollections.map((col) => (
@@ -428,8 +447,8 @@ export function NewInAndCollections() {
                       handleCollectionClick(col);
                     }
                   }}
-                  className="w-[85vw] sm:w-[320px] md:w-auto shrink-0 snap-start rounded-[16px] border border-[#E5E5E3] hover:border-[#141414] flex flex-col group overflow-hidden relative text-left transition-all duration-300 shadow-2xs hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2"
-                  style={{ backgroundColor: col.bg }}
+                  className="w-[280px] sm:w-[320px] md:w-[360px] flex-shrink-0 rounded-[16px] border border-[#E5E5E3] hover:border-[#141414] flex flex-col group overflow-hidden relative text-left transition-all duration-300 shadow-2xs hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2"
+                  style={{ backgroundColor: col.bg, scrollSnapAlign: 'start' }}
                   aria-label={`${col.name} collection, ${col.count} designs, starting from ${formatINR(col.minPrice)}. Click to shop now.`}
                 >
                   {/* Upper Image Area: 65-70% height, edge-to-edge, object-cover */}

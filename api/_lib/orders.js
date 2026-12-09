@@ -586,6 +586,18 @@ export async function linkRazorpayOrder(orderId, razorpayOrderId, { db = serverS
  * and records the payment ledger strictly through the PostgreSQL finalize_online_order_payment RPC.
  * Never falls back to non-atomic client/JS inventory mutations.
  */
+/**
+ * Normalizes Razorpay payment.method values to match online_orders_payment_method_check:
+ *   ('Online', 'COD', 'UPI', 'Card', 'Wallet')
+ */
+export function normalizeOnlinePaymentMethod(method) {
+  const normalized = String(method || '').trim().toLowerCase();
+  if (normalized === 'upi') return 'UPI';
+  if (normalized === 'card') return 'Card';
+  if (normalized === 'wallet') return 'Wallet';
+  return 'Online';
+}
+
 export async function finalizePaidOrder(
   { orderId, razorpayOrderId, razorpayPaymentId, paymentMethod = 'Online' },
   { db = serverSupabase } = {}
@@ -632,7 +644,7 @@ export async function finalizePaidOrder(
     p_order_id: targetOrderId,
     p_razorpay_order_id: targetRzpOrderId,
     p_razorpay_payment_id: razorpayPaymentId,
-    p_payment_method: paymentMethod,
+    p_payment_method: normalizeOnlinePaymentMethod(paymentMethod),
   });
 
   if (rpcErr) {

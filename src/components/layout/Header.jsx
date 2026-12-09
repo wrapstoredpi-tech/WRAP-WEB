@@ -929,6 +929,8 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
                         (Array.isArray(col.heroProduct?.images) && col.heroProduct.images[0]) ||
                         '/subcategories/iphone.jpg';
 
+                      const displayModelName = String(col.model || '').replace(/^samsung\s+/i, '');
+
                       return (
                         <Link
                           key={col.model}
@@ -940,13 +942,13 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
                             <div className="w-full aspect-[4/5] bg-white rounded-[4px] overflow-hidden mb-2.5 relative flex items-center justify-center">
                               <img
                                 src={photo}
-                                alt={col.model}
+                                alt={displayModelName}
                                 loading="lazy"
                                 className="w-full h-full object-contain group-hover:scale-103 transition-transform duration-300"
                               />
                             </div>
                             <h4 className="text-[14px] font-semibold text-[#141414] group-hover:text-[#B0521F] transition-colors line-clamp-1 leading-snug">
-                              {col.model}
+                              {displayModelName}
                             </h4>
                             <p className="text-[12px] text-[#6B6B6B] mt-0.5">
                               {col.designsCount} {col.designsCount === 1 ? 'design' : 'designs'}

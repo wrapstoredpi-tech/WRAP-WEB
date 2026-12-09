@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { supabase, supabaseConfigured } from '../../lib/supabase';
 import { formatINR } from '../../lib/currency';
+import { ProductCard } from './ProductCard';
 import { useCart } from '../../context/CartContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useProductsContext } from '../../context/ProductsContext';
@@ -21,7 +22,6 @@ import { useProductsContext } from '../../context/ProductsContext';
  * Category Filter Pills matching the approved design specification
  */
 export const CATEGORY_PILLS = [
-  { id: 'all', label: 'All' },
   { id: 'mobile-cases', label: 'Mobile Cases' },
   { id: 'screen-protectors', label: 'Screen Protectors' },
   { id: 'ipad-cases', label: 'iPad Cases' },
@@ -379,7 +379,7 @@ export function FeaturedProductsSection({ products: propProducts = null }) {
   const [dbProducts, setDbProducts] = useState([]);
   const [isLoadingDb, setIsLoadingDb] = useState(true);
   const [error, setError] = useState(null);
-  const [activeFilter, setActiveFilter] = useState('all');
+  const [activeFilter, setActiveFilter] = useState('mobile-cases');
 
   // Interactive feedback states
   const [addedIds, setAddedIds] = useState(new Set());
@@ -761,19 +761,9 @@ export function FeaturedProductsSection({ products: propProducts = null }) {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6">
             {displayedProducts.map((product) => (
-              <FeaturedProductCard
+              <ProductCard
                 key={product.id}
                 product={product}
-                isWishlisted={isFavorite(product.id)}
-                onToggleWishlist={handleToggleWishlist}
-                isAdded={
-                  addedIds.has(product.id) ||
-                  (Array.isArray(cartItems) &&
-                    cartItems.some(
-                      (item) => String(item.productId) === String(product.id)
-                    ))
-                }
-                onAddToCart={handleAddToCart}
               />
             ))}
           </div>
