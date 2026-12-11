@@ -447,13 +447,15 @@ export function ProductInfoPanel({
           ? availableColors
           : colourSiblings.map((s) => getValidColors(s.color_variants || s.color)[0] || s.color).filter(Boolean);
 
-        // Show ONLY available colors of the product for the selected model
-        const displayColors = rawColors.filter((colorName) => {
-          if (!colorName) return false;
-          const availability = colorAvailabilityMap[colorName.toLowerCase()];
-          if (availability && availability.available === false) return false;
-          return true;
-        });
+        // Show ONLY available colors of the product for the selected model, in a fixed order
+        const displayColors = rawColors
+          .filter((colorName) => {
+            if (!colorName) return false;
+            const availability = colorAvailabilityMap[colorName.toLowerCase()];
+            if (availability && availability.available === false) return false;
+            return true;
+          })
+          .sort((a, b) => a.localeCompare(b));
 
         if (displayColors.length === 0) return null;
 
@@ -697,16 +699,6 @@ export function ProductInfoPanel({
             )}
           </button>
         )}
-      </div>
-
-      {/* 7. The delivery line from policies config */}
-      <div className="pt-1 border-t border-[#E5E5E3]">
-        <div className="flex items-center gap-2 text-[13px] text-[#6B6B6B]">
-          <Truck className="w-4 h-4 text-[#141414] shrink-0" />
-          <span>
-            {policies.delivery.tn.text} in {policies.delivery.tn.label}.
-          </span>
-        </div>
       </div>
 
       {/* 8. "Complete your setup": up to 4 compact rows of screen protection for chosen model,

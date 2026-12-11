@@ -183,9 +183,9 @@ export function CompleteYourSetup({ currentProduct, selectedModel }) {
   };
 
   return (
-    <div className="space-y-3 pt-2">
-      <div className="flex items-center justify-between">
-        <h3 className="text-[14px] font-semibold text-[#141414] tracking-tight">
+    <div className="space-y-3.5 pt-5 mt-2 border-t border-[#E5E5E3]">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-[18px] sm:text-[20px] font-semibold text-[#141414] tracking-[-0.015em]">
           Complete your setup
         </h3>
         {effectiveModel && (

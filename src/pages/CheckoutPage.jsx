@@ -19,7 +19,7 @@ const LOCAL_STORAGE_USER_KEY = 'wrapstore_checkout_user_v2';
 
 export function CheckoutPage() {
   const { products } = useProductsContext();
-  const { clearCart } = useCart();
+  const { clearCart, appliedCoupon } = useCart();
   const { items, subtotal } = useHydratedCart(products);
   const navigate = useNavigate();
   const formRef = useRef(null);
@@ -239,6 +239,7 @@ export function CheckoutPage() {
         })),
         subtotal,
         total: checkoutTotal,
+        couponCode: appliedCoupon?.code || null,
       };
 
       // 3. Create server-side order with Razorpay Orders API

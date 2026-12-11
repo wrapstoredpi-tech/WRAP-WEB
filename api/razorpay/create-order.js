@@ -7,6 +7,7 @@ import {
 } from '../_lib/orders.js';
 import { checkRateLimit } from '../_lib/rateLimit.js';
 import { serverSupabase } from '../_lib/supabase.js';
+import { validateCouponForCart } from '../_lib/coupons.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PINCODE_REGEX = /^\d{6}$/;
@@ -134,7 +135,30 @@ export function createOrderHandler({
           // 3. Fetch and calculate prices & availability securely from Supabase
           const validatedCart = await validateAndCalculateCart(items, delivery.state, { db });
 
-          if (validatedCart.grandTotal <= 0) {
+          let appliedCoupon = null;
+          let finalGrandTotal = validatedCart.grandTotal;
+          const rawCouponCode = req.body?.couponCode;
+          if (rawCouponCode && String(rawCouponCode).trim()) {
+            const couponResult = await validateCouponForCart(
+              { code: rawCouponCode, items, state: delivery.state },
+              { db, cartCalculator: async () => validatedCart }
+            );
+            if (!couponResult.valid) {
+              const err = new Error(couponResult.error || 'Invalid coupon code.');
+              err.statusCode = 400;
+              throw err;
+            }
+            appliedCoupon = {
+              id: couponResult.coupon.id,
+              code: couponResult.coupon.code,
+              discountAmount: couponResult.discountAmount,
+              shippingFee: couponResult.shippingFee,
+              grandTotal: couponResult.grandTotal,
+            };
+            finalGrandTotal = couponResult.grandTotal;
+          }
+
+          if (finalGrandTotal <= 0) {
             const err = new Error('Calculated payable amount must be greater than zero.');
             err.statusCode = 400;
             throw err;
@@ -158,11 +182,12 @@ export function createOrderHandler({
               },
               validatedCart,
               onlineUserId: verifiedOnlineUserId,
+              coupon: appliedCoupon,
             },
             { db }
           );
 
-          const amountInPaise = Math.round(validatedCart.grandTotal * 100);
+          const amountInPaise = Math.round(finalGrandTotal * 100);
           let razorpayOrderId = dbOrder.razorpay_order_id || null;
           let razorpayAmount = amountInPaise;
 

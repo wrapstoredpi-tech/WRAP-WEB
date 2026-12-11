@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useCart, useHydratedCart } from '../context/CartContext';
+import { CouponOffersBox } from '../components/cart/CouponOffersBox';
 import { useProductsContext } from '../context/ProductsContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { usePhoneContext } from '../context/PhoneContext';
@@ -41,7 +42,7 @@ import { setPageMeta } from '../lib/seo';
  * - Empty bag: "Your bag is empty" (display serif), "Find your model" and "Continue shopping".
  */
 export function CartPage() {
-  const { itemCount, updateQuantity, removeItem } = useCart();
+  const { itemCount, updateQuantity, removeItem, appliedCoupon } = useCart();
   const { products } = useProductsContext();
   const { toggleFavorite } = useFavorites();
   const { savedPhone } = usePhoneContext();
@@ -62,6 +63,14 @@ export function CartPage() {
     estimatedTotal,
     hasStockWarnings,
   } = useHydratedCart(products);
+
+  const totalBeforeShipping = Math.max(
+    0,
+    subtotal -
+      (appliedCoupon?.discount_type !== 'free_shipping'
+        ? Number(appliedCoupon?.discountAmount || 0)
+        : 0)
+  );
 
   const handleProceedToCheckout = () => {
     if (hasStockWarnings || items.length === 0) return;
@@ -439,8 +448,10 @@ export function CartPage() {
         {/* MIDDLE: 1px Vertical Divider (Desktop only) */}
         <div className="hidden lg:block w-px bg-[#E5E5E3] self-stretch min-h-[440px]" aria-hidden="true" />
 
-        {/* RIGHT COLUMN: Order Summary Card (Desktop: Sticky) */}
+        {/* RIGHT COLUMN: Coupons & Order Summary Card (Desktop: Sticky) */}
         <div className="w-full lg:sticky lg:top-[96px] self-start space-y-4 mt-6 lg:mt-0">
+          <CouponOffersBox items={items} />
+
           <div className="bg-white border border-[#E5E5E3] rounded-[6px] p-5 sm:p-6 space-y-5 shadow-2xs">
             <h2 className="text-[18px] font-semibold text-[#141414] pb-3 border-b border-[#E5E5E3]">
               Order summary
@@ -478,12 +489,23 @@ export function CartPage() {
                 </span>
               </div>
 
+              {appliedCoupon?.code && (
+                <div className="flex justify-between items-center text-emerald-700 font-medium">
+                  <span>Coupon ({appliedCoupon.code})</span>
+                  <span className="font-semibold tabular-nums">
+                    {appliedCoupon.discount_type === 'free_shipping'
+                      ? 'Free Shipping'
+                      : `-${formatINR(appliedCoupon.discountAmount || 0)}`}
+                  </span>
+                </div>
+              )}
+
               {/* Total "Inclusive of taxes" */}
               <div className="pt-3 border-t border-[#E5E5E3] space-y-1">
                 <div className="flex justify-between items-baseline">
                   <span className="text-[16px] font-semibold text-[#141414]">Total (before shipping)</span>
                   <span className="text-[20px] font-bold text-[#B0521F] tabular-nums">
-                    {formatINR(subtotal)}
+                    {formatINR(totalBeforeShipping)}
                   </span>
                 </div>
                 <p className="text-[12px] text-[#6B6B6B]">Inclusive of all applicable taxes</p>
@@ -566,7 +588,7 @@ export function CartPage() {
             </span>
             <div className="flex items-baseline gap-1.5">
               <span className="text-[18px] font-bold text-[#141414] tabular-nums">
-                {formatINR(subtotal)}
+                {formatINR(totalBeforeShipping)}
               </span>
               <span className="text-[10px] text-[#6B6B6B]">incl. taxes</span>
             </div>

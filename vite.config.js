@@ -14,7 +14,9 @@ function apiDevPlugin() {
           url === '/api/webhooks/razorpay' ||
           url === '/api/orders/lookup' ||
           url === '/api/admin/orders' ||
-          url === '/api/admin/staff'
+          url === '/api/admin/staff' ||
+          url === '/api/admin/coupons' ||
+          url === '/api/coupons/validate'
         ) {
           try {
             const parsedUrl = new URL(req.url, 'http://localhost');
@@ -63,6 +65,12 @@ function apiDevPlugin() {
               handler = mod.default;
             } else if (url === '/api/admin/staff') {
               const mod = await import('./api/admin/staff.js');
+              handler = mod.default;
+            } else if (url === '/api/admin/coupons') {
+              const mod = await import('./api/admin/coupons.js');
+              handler = mod.default;
+            } else if (url === '/api/coupons/validate') {
+              const mod = await import('./api/coupons/validate.js');
               handler = mod.default;
             }
 

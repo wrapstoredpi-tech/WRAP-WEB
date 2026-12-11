@@ -648,33 +648,6 @@ export function ModelCasesPage({ isAccessoryPage = false, isCollectionPage = fal
     <div className="min-h-[calc(100vh-140px)] bg-[#FAFAF9] text-[#141414] pb-20 pt-4 sm:pt-6">
       <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8">
         
-        {/* Breadcrumbs */}
-        <nav className="flex items-center gap-2 text-[13px] text-[#6B6B6B] mb-6" aria-label="Breadcrumb">
-          <Link to="/" className="hover:text-[#141414] transition-colors">WrapStore</Link>
-          <span>/</span>
-          {isCollectionPage ? (
-            <>
-              <span className="text-[#6B6B6B]">Collections</span>
-              <span>/</span>
-              <span className="text-[#141414] font-medium">{resolvedCollection?.name || collectionSlug}</span>
-            </>
-          ) : isAccessoryPage ? (
-            <>
-              <Link to="/?category=Accessories" className="hover:text-[#141414] transition-colors">Accessories</Link>
-              <span>/</span>
-              <span className="text-[#141414] font-medium">{resolvedSubcategory}</span>
-            </>
-          ) : (
-            <>
-              <Link to="/cases" className="hover:text-[#141414] transition-colors">Cases</Link>
-              <span>/</span>
-              <Link to={`/cases?brand=${brandCap}`} className="hover:text-[#141414] transition-colors">{brandCap}</Link>
-              <span>/</span>
-              <span className="text-[#141414] font-medium">{resolvedModel}</span>
-            </>
-          )}
-        </nav>
-
         {/* 1. Centred Title in Inter Display */}
         <div className="text-center py-4">
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-semibold text-[#141414] tracking-[-0.025em]">

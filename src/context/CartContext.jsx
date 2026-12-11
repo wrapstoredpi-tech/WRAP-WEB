@@ -20,6 +20,29 @@ export function CartProvider({ children }) {
   });
 
   const [lastAddedItem, setLastAddedItem] = useState(null);
+  const [appliedCoupon, setAppliedCouponState] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem('wrapstore_applied_coupon');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const setAppliedCoupon = (couponObj) => {
+    setAppliedCouponState(couponObj || null);
+    try {
+      if (couponObj) {
+        sessionStorage.setItem('wrapstore_applied_coupon', JSON.stringify(couponObj));
+      } else {
+        sessionStorage.removeItem('wrapstore_applied_coupon');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const removeCoupon = () => setAppliedCoupon(null);
 
   // Sync to localStorage
   useEffect(() => {
@@ -119,12 +142,18 @@ export function CartProvider({ children }) {
     );
   };
 
-  const clearCart = () => setCartItems([]);
+  const clearCart = () => {
+    setCartItems([]);
+    setAppliedCoupon(null);
+  };
 
   const value = {
     cartItems,
     itemCount,
     lastAddedItem,
+    appliedCoupon,
+    setAppliedCoupon,
+    removeCoupon,
     addItem,
     removeItem,
     updateQuantity,

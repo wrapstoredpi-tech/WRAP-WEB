@@ -6,6 +6,7 @@ import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
 import { AdminOrdersTab } from '../components/admin/AdminOrdersTab';
 import { AdminHeroTab } from '../components/admin/AdminHeroTab';
 import { AdminFeaturedTab } from '../components/admin/AdminFeaturedTab';
+import { AdminOffersTab } from '../components/admin/AdminOffersTab';
 import { AdminProductsTab } from '../components/admin/AdminProductsTab';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 import {
@@ -422,6 +423,10 @@ export function AdminPage() {
             products={products}
             onRefreshProducts={refetch}
           />
+        )}
+
+        {activeTab === 'offers' && (
+          <AdminOffersTab products={products} />
         )}
 
         {activeTab === 'products' && (

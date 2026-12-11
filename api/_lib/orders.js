@@ -388,9 +388,16 @@ export function buildShippingAddress(delivery = {}, validatedState) {
  * Never deducts stock during order creation.
  */
 export async function findOrCreatePendingOrder(
-  { contact, delivery, validatedCart, onlineUserId = null },
+  { contact, delivery, validatedCart, onlineUserId = null, coupon = null },
   { db = serverSupabase } = {}
 ) {
+  const effectiveDiscount = coupon ? Math.max(0, Number(coupon.discountAmount || 0)) : 0;
+  const effectiveShipping = coupon
+    ? Math.max(0, Number(coupon.shippingFee ?? validatedCart.shippingFee))
+    : validatedCart.shippingFee;
+  const effectiveGrandTotal = coupon
+    ? Math.max(0, Number(coupon.grandTotal ?? validatedCart.grandTotal))
+    : validatedCart.grandTotal;
   const cleanPhone = (contact.phone || '').replace(/\D/g, '');
   const cleanEmail = contact.email?.trim() ? contact.email.trim().toLowerCase() : null;
   const shippingAddress = buildShippingAddress(delivery, validatedCart.validatedState);
@@ -401,7 +408,7 @@ export async function findOrCreatePendingOrder(
       .from('online_orders')
       .select('*, online_order_items(*)')
       .eq('customer_phone', cleanPhone)
-      .eq('grand_total', validatedCart.grandTotal)
+      .eq('grand_total', effectiveGrandTotal)
       .eq('payment_status', 'PENDING')
       .eq('order_status', 'PENDING')
       .eq('source', 'WEBSITE')
@@ -469,10 +476,12 @@ export async function createPendingInternalOrder(
     shipping_state: validatedCart.validatedState,
     notes: notesSummary,
     subtotal: validatedCart.subtotal,
-    discount_amount: 0,
+    discount_amount: effectiveDiscount,
+    coupon_id: coupon?.id || null,
+    coupon_code: coupon?.code || null,
     gst_amount: validatedCart.gstAmount,
-    shipping_amount: validatedCart.shippingFee,
-    grand_total: validatedCart.grandTotal,
+    shipping_amount: effectiveShipping,
+    grand_total: effectiveGrandTotal,
     payment_method: 'Online',
     payment_gateway: 'Razorpay',
     payment_status: 'PENDING',
@@ -692,6 +701,21 @@ export async function finalizePaidOrder(
       lowerReason.includes('insufficient') ||
       lowerReason.includes('ledger');
     throw makeHttpError(reason, isConflict ? 409 : 400, 'FINALIZATION_REJECTED');
+  }
+
+  if (!rpcResult.already_processed && order.coupon_id) {
+    const { data: redeemRes, error: redeemErr } = await db.rpc('redeem_coupon_for_order', {
+      p_order_id: targetOrderId,
+      p_coupon_id: order.coupon_id,
+      p_coupon_code: order.coupon_code || '',
+      p_customer_id: order.customer_id || null,
+      p_discount_amount: Number(order.discount_amount || 0),
+    });
+    if (redeemErr) {
+      console.error('[orders.js] Coupon redemption RPC error:', redeemErr.message);
+    } else if (redeemRes && redeemRes.success === false) {
+      console.warn('[orders.js] Coupon redemption notice:', redeemRes.error);
+    }
   }
 
   const { data: finalizedOrder } = await db

@@ -105,7 +105,7 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
           MOBILE & TABLET VIEW (< lg): Full-width swipe gallery with line indicators and heart
           ─────────────────────────────────────────────────────────────────────── */}
       <div className="block lg:hidden w-full space-y-3">
-        <div className="relative w-full aspect-[4/5] rounded-none sm:rounded-[6px] overflow-hidden border-y sm:border border-[#E5E5E3] bg-[#F4F3F0]">
+        <div className="relative w-full aspect-[16/17] rounded-none sm:rounded-[6px] overflow-hidden border-y sm:border border-[#E5E5E3] bg-[#F4F3F0]">
           <div
             ref={mobileScrollerRef}
             onScroll={handleMobileScroll}
@@ -165,7 +165,7 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
           ref={imageContainerRef}
           onClick={() => setIsFullscreen(true)}
           onMouseMove={handleMouseMove}
-          className="relative aspect-[4/5] w-full bg-[#F4F3F0] rounded-[6px] border border-[#E5E5E3] overflow-hidden select-none cursor-zoom-in group flex items-center justify-center shadow-xs"
+          className="relative aspect-[16/17] w-full bg-[#F4F3F0] rounded-[6px] border border-[#E5E5E3] overflow-hidden select-none cursor-zoom-in group flex items-center justify-center shadow-xs"
         >
           <img
             src={currentImage}
