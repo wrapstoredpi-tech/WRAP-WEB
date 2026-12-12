@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { verifyWebhookSignature, fetchRazorpayOrderPayments } from '../_lib/razorpay.js';
 import { finalizePaidOrder, markOrderPaymentFailed } from '../_lib/orders.js';
 import { handleRazorpayRefundWebhook } from '../_lib/orderManagement.js';
@@ -18,6 +19,49 @@ async function readRawStream(req) {
   });
 }
 
+async function withTimeout(promise, ms = 3500) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('RAZORPAY_API_TIMEOUT')), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function persistDeferredWebhookEvent(
+  db,
+  { razorpayEventId = null, eventType, razorpayOrderId, razorpayPaymentId = null, reason, payload }
+) {
+  const effectiveEventId =
+    (razorpayEventId && String(razorpayEventId).trim()) ||
+    `sha256_${crypto.createHash('sha256').update(JSON.stringify(payload || {})).digest('hex')}`;
+
+  const { error } = await db.from('razorpay_webhook_events').insert({
+    razorpay_event_id: effectiveEventId,
+    event_type: eventType,
+    razorpay_order_id: razorpayOrderId || null,
+    razorpay_payment_id: razorpayPaymentId || null,
+    reason,
+    payload,
+    status: 'pending_reconciliation',
+  });
+
+  if (error) {
+    if (error.code === '23505' || String(error.message || '').includes('duplicate')) {
+      return { duplicate: true };
+    }
+    const err = new Error(`Failed to durably persist webhook event: ${error.message}`);
+    err.statusCode = 500;
+    throw err;
+  }
+  return { duplicate: false };
+}
+
 async function resolveCapturedPaymentAndValidate({
   db,
   razorpayOrderId,
@@ -28,9 +72,16 @@ async function resolveCapturedPaymentAndValidate({
   if (paymentEntity && String(paymentEntity.id || '').startsWith('pay_') && paymentEntity.status === 'captured') {
     captured = paymentEntity;
   } else if (razorpayOrderId) {
-    const paymentsRes = await fetchOrderPayments(razorpayOrderId);
-    if (Array.isArray(paymentsRes?.items)) {
-      captured = paymentsRes.items.find((p) => p?.status === 'captured' && String(p?.id || '').startsWith('pay_')) || null;
+    try {
+      const paymentsRes = await withTimeout(fetchOrderPayments(razorpayOrderId), 3500);
+      if (Array.isArray(paymentsRes?.items)) {
+        captured = paymentsRes.items.find((p) => p?.status === 'captured' && String(p?.id || '').startsWith('pay_')) || null;
+      }
+    } catch (err) {
+      if (err?.message === 'RAZORPAY_API_TIMEOUT') {
+        return { deferred: true, reason: 'Razorpay payments lookup timed out within 3.5s.' };
+      }
+      throw err;
     }
   }
 
@@ -57,9 +108,11 @@ async function resolveCapturedPaymentAndValidate({
     throw err;
   }
   if (!dbOrder) {
-    const err = new Error(`Internal order not found for Razorpay order ${razorpayOrderId}.`);
-    err.statusCode = 500; // Signal Razorpay to retry if order linking is still settling
-    throw err;
+    return {
+      missingOrder: true,
+      razorpayPaymentId: captured.id,
+      reason: `Internal order not found for Razorpay order ${razorpayOrderId}.`,
+    };
   }
 
   const expectedPaise = Math.round(Number(dbOrder.grand_total) * 100);
@@ -124,7 +177,12 @@ export function createWebhookHandler({
       }
 
       const eventType = event.event;
-      console.log(`[Razorpay Webhook] Received event: ${eventType} (ID: ${event.id || 'n/a'})`);
+      const razorpayEventId =
+        req.headers?.['x-razorpay-event-id'] ||
+        req.headers?.['X-Razorpay-Event-Id'] ||
+        event.id ||
+        null;
+      console.log(`[Razorpay Webhook] Received event: ${eventType} (ID: ${razorpayEventId || 'n/a'})`);
 
       // 3. Process events idempotently
       if (eventType === 'payment.captured') {
@@ -148,6 +206,19 @@ export function createWebhookHandler({
           paymentEntity: payment,
           fetchOrderPayments,
         });
+
+        if (resolved.missingOrder) {
+          await persistDeferredWebhookEvent(db, {
+            razorpayEventId,
+            eventType,
+            razorpayOrderId,
+            razorpayPaymentId: resolved.razorpayPaymentId,
+            reason: 'order_not_found',
+            payload: event,
+          });
+          console.warn(`[Webhook] payment.captured persisted for reconciliation (order_not_found): ${razorpayOrderId} (pay: ${resolved.razorpayPaymentId})`);
+          return res.status(200).json({ status: 'queued_for_reconciliation', reason: 'order_not_found', event: eventType });
+        }
 
         const result = await finalizeOrder(
           {
@@ -186,10 +257,30 @@ export function createWebhookHandler({
         });
 
         if (resolved.deferred) {
+          await persistDeferredWebhookEvent(db, {
+            razorpayEventId,
+            eventType,
+            razorpayOrderId,
+            reason: resolved.reason,
+            payload: event,
+          });
           console.warn(
-            `[Webhook] order.paid event deferred: No captured pay_... ID found for Razorpay order ${razorpayOrderId}.`
+            `[Webhook] order.paid persisted for reconciliation: ${resolved.reason} (${razorpayOrderId})`
           );
-          return res.status(200).json({ status: 'deferred', event: eventType });
+          return res.status(200).json({ status: 'deferred', persisted: true, event: eventType });
+        }
+
+        if (resolved.missingOrder) {
+          await persistDeferredWebhookEvent(db, {
+            razorpayEventId,
+            eventType,
+            razorpayOrderId,
+            razorpayPaymentId: resolved.razorpayPaymentId,
+            reason: 'order_not_found',
+            payload: event,
+          });
+          console.warn(`[Webhook] order.paid persisted for reconciliation (order_not_found): ${razorpayOrderId} (pay: ${resolved.razorpayPaymentId})`);
+          return res.status(200).json({ status: 'queued_for_reconciliation', reason: 'order_not_found', event: eventType });
         }
 
         const result = await finalizeOrder(
