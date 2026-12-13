@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X, Heart, Share2 } from 'lucide-react';
 import { useFavorites } from '../../context/FavoritesContext';
 
@@ -30,6 +31,16 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
   useEffect(() => {
     setSelectedIndex(0);
   }, [product?.id]);
+
+  // Stop the page behind the lightbox from scrolling while it is open
+  useEffect(() => {
+    if (!isFullscreen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [isFullscreen]);
 
   // Handle ESC key for fullscreen lightbox
   useEffect(() => {
@@ -242,11 +253,13 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
       {/* ───────────────────────────────────────────────────────────────────────
           FULLSCREEN LIGHTBOX MODAL
           ─────────────────────────────────────────────────────────────────────── */}
-      {isFullscreen && (
+      {/* Portaled to <body> so no parent stacking context (sticky header, product
+          panel, model picker) can sit on top of it */}
+      {isFullscreen && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-8 animate-fadeIn"
+          className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-8 animate-fadeIn"
           onClick={() => setIsFullscreen(false)}
         >
           <button
@@ -293,7 +306,8 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
               {selectedIndex + 1} / {displayImages.length}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>
