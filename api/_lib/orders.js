@@ -1,4 +1,5 @@
 import { serverSupabase } from './supabase.js';
+import { CUSTOM_CASE_PRODUCT_CODE, isValidCustomImagePath, customImageExists } from './customCase.js';
 
 export const INDIAN_STATES = [
   'Andaman and Nicobar Islands',
@@ -283,6 +284,19 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
         throw makeHttpError(`Product "${item?.name || 'Item'}" is currently unavailable.`, 400, 'UNAVAILABLE_PRODUCT');
       }
 
+      // Custom printed case: must carry the customer's uploaded photo and a model
+      const isCustomCase = product.product_id === CUSTOM_CASE_PRODUCT_CODE;
+      let customImagePath = null;
+      if (isCustomCase) {
+        customImagePath = item?.custom_image_path || null;
+        if (!isValidCustomImagePath(customImagePath) || !(await customImageExists(db, customImagePath))) {
+          throw makeHttpError('Your custom case photo is missing. Please upload it again on the Customise page.', 400, 'CUSTOM_IMAGE_MISSING');
+        }
+        if (!selectedModel) {
+          throw makeHttpError('Please choose your phone model for the custom case.', 400, 'CUSTOM_MODEL_MISSING');
+        }
+      }
+
       productInfoById.set(product.id, product);
       totalDemandByProduct.set(product.id, (totalDemandByProduct.get(product.id) || 0) + requestedQty);
 
@@ -323,6 +337,7 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
         discount_pct: 0,
         gst_pct: 18,
         line_total: lineTotal,
+        custom_image_path: customImagePath,
       });
     }
   }
@@ -364,10 +379,11 @@ function normalizeComparableItems(items = []) {
       selected_color: (it.selected_color || '').trim().toLowerCase(),
       mobile_model: (it.mobile_model || '').trim().toLowerCase(),
       unit_price: Number(it.unit_price) || 0,
+      custom_image_path: it.custom_image_path || null,
     }))
     .sort((a, b) =>
-      `${a.product_id || ''}:${a.combo_id || ''}:${a.selected_color}:${a.mobile_model}:${a.quantity}`
-        .localeCompare(`${b.product_id || ''}:${b.combo_id || ''}:${b.selected_color}:${b.mobile_model}:${b.quantity}`)
+      `${a.product_id || ''}:${a.combo_id || ''}:${a.selected_color}:${a.mobile_model}:${a.quantity}:${a.custom_image_path || ''}`
+        .localeCompare(`${b.product_id || ''}:${b.combo_id || ''}:${b.selected_color}:${b.mobile_model}:${b.quantity}:${b.custom_image_path || ''}`)
     );
 }
 
@@ -521,6 +537,7 @@ export async function createPendingInternalOrder(
     discount_pct: 0,
     gst_pct: 18,
     line_total: it.line_total,
+    ...(it.custom_image_path ? { custom_image_path: it.custom_image_path } : {}),
   }));
 
   const { data: insertedItems, error: itemsErr } = await db

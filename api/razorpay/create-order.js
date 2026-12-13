@@ -27,6 +27,7 @@ function buildCreateOrderFingerprint({
       qty: Number(it?.quantity) || 0,
       model: String(it?.selected_model || it?.mobile_model || it?.product?.mobile_model || '').trim().toLowerCase(),
       color: String(it?.selected_color || it?.color || '').trim().toLowerCase(),
+      customImage: it?.custom_image_path ? String(it.custom_image_path) : null,
     }))
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 

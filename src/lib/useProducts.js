@@ -44,6 +44,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { CUSTOM_CASE_PRODUCT_CODE } from '../config/customCase';
 import { supabase, supabaseConfigured } from './supabase';
 import { getValidColors, isRealColor } from './colors';
 import { fetchHeroSlides } from './heroSlides';
@@ -642,6 +643,7 @@ export function normaliseCombo(
  * Realtime: subscribed to products, product_images, categories, subcategories.
  */
 export function useProducts() {
+  const [customCaseProduct, setCustomCaseProduct] = useState(null);
   const [products, setProducts] = useState(() => {
     if (import.meta.env.DEV) {
       try {
@@ -854,7 +856,12 @@ export function useProducts() {
         normaliseCombo(c, allProductsMap, catMap, subMap, comboItemsMap)
       );
 
-      setProducts([...normalised, ...normalisedCombos]);
+      // The custom printed case product only backs the /customise page; keep it out of the catalogue
+      const customCase = normalised.find((p) => p.product_id === CUSTOM_CASE_PRODUCT_CODE) || null;
+      const catalogue = customCase ? normalised.filter((p) => p !== customCase) : normalised;
+
+      setCustomCaseProduct(customCase ? { ...customCase, is_custom_case: true } : null);
+      setProducts([...catalogue, ...normalisedCombos]);
       setCategories(catData || []);
       setSubcategories(subData || []);
       if (autoRetryTimerRef.current) {
@@ -1042,7 +1049,7 @@ export function useProducts() {
     };
   }, [fetchAll]);
 
-  return { products, categories, subcategories, isLoading, error, refetch: fetchAll };
+  return { products, customCaseProduct, categories, subcategories, isLoading, error, refetch: fetchAll };
 }
 
 // ─── Single product hook ───────────────────────────────────────────────────────
