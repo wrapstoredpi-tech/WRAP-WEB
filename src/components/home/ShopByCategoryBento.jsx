@@ -4,6 +4,13 @@ import { ArrowRight } from 'lucide-react';
 import { useProductsContext } from '../../context/ProductsContext';
 import { formatINR } from '../../lib/currency';
 
+const MOBILE_ACCESSORY_CARDS = [
+  { to: '/accessories/tempered-glass', title: 'Screen protection', subtitle: 'Tempered glass from ₹299', image: '/category_image/screen.png', bg: 'bg-[#EEF3F8]' },
+  { to: '/accessories/power-bank', title: 'Power banks', subtitle: 'Magnetic, MagSafe-ready', image: '/category_image/powerbank.png', bg: 'bg-[#F6EFEA]' },
+  { to: '/accessories/cables', title: 'Cables', subtitle: 'Fast charging from ₹249', image: '/category_image/cables.png', bg: 'bg-[#FAF5EE]' },
+  { to: '/accessories/watch-strap', title: 'Watch straps', subtitle: 'Magnetic · 3 colours', image: '/category_image/strap.png', bg: 'bg-[#FAF3EE]' },
+];
+
 export function ShopByCategoryBento() {
   const { products = [] } = useProductsContext();
 
@@ -225,123 +232,31 @@ export function ShopByCategoryBento() {
             </div>
           </Link>
 
-          {/* 2-Column Grid for Accessories */}
-          <div className="grid grid-cols-2 gap-3.5">
-            {/* Screen protection */}
-            <Link
-              to="/accessories/tempered-glass"
-              className="relative aspect-[4/3] rounded-[18px] p-4 border border-[#E7E5E0] overflow-hidden flex flex-col justify-between shadow-2xs active:scale-[0.98] transition-transform block bg-[#EEF3F8]"
-              aria-label="Shop Screen protection"
-            >
-              <img
-                src="/category_image/screen.png"
-                alt="Screen protection"
-                className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
-              />
-              {/* Opacity layer between image and text for readability */}
-              <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-white/65 via-50% to-transparent pointer-events-none" />
-
-              <div className="flex items-start justify-between gap-1.5 relative z-10">
-                <div>
-                  <h3 className="text-[14px] sm:text-[15px] font-semibold text-[#141414] leading-snug">
-                    Screen protection
+          {/* 2-Column Grid for Accessories: photo on top, text below so they never overlap */}
+          <div className="grid grid-cols-2 gap-3">
+            {MOBILE_ACCESSORY_CARDS.map((card) => (
+              <Link
+                key={card.to}
+                to={card.to}
+                className="rounded-[18px] border border-[#E7E5E0] bg-white overflow-hidden flex flex-col shadow-2xs active:scale-[0.98] transition-transform"
+                aria-label={`Shop ${card.title}`}
+              >
+                <div className={`relative aspect-[4/3] overflow-hidden ${card.bg}`}>
+                  <img
+                    src={card.image}
+                    alt=""
+                    className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+                  />
+                </div>
+                <div className="flex-1 px-3 pt-2.5 pb-3">
+                  <h3 className="flex items-center justify-between gap-1.5 text-[14px] font-semibold text-[#141414] leading-tight">
+                    <span>{card.title}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </h3>
-                  <p className="text-[11px] text-[#4A4A4A] font-medium mt-0.5 leading-tight">
-                    Tempered glass from ₹299
-                  </p>
+                  <p className="text-[12px] text-[#6B6B6B] mt-1 leading-snug">{card.subtitle}</p>
                 </div>
-                <div className="w-7 h-7 rounded-full bg-white shadow-2xs flex items-center justify-center text-[#141414] shrink-0">
-                  <ArrowRight className="w-3 h-3" />
-                </div>
-              </div>
-            </Link>
-
-            {/* Power banks */}
-            <Link
-              to="/accessories/power-bank"
-              className="relative aspect-[4/3] rounded-[18px] p-4 border border-[#E7E5E0] overflow-hidden flex flex-col justify-between shadow-2xs active:scale-[0.98] transition-transform block bg-[#F6EFEA]"
-              aria-label="Shop Power banks"
-            >
-              <img
-                src="/category_image/powerbank.png"
-                alt="Power banks"
-                className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
-              />
-              {/* Opacity layer between image and text for readability */}
-              <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-white/65 via-50% to-transparent pointer-events-none" />
-
-              <div className="flex items-start justify-between gap-1.5 relative z-10">
-                <div>
-                  <h3 className="text-[14px] sm:text-[15px] font-semibold text-[#141414] leading-snug">
-                    Power banks
-                  </h3>
-                  <p className="text-[11px] text-[#4A4A4A] font-medium mt-0.5 leading-tight">
-                    Magnetic, MagSafe-ready
-                  </p>
-                </div>
-                <div className="w-7 h-7 rounded-full bg-white shadow-2xs flex items-center justify-center text-[#141414] shrink-0">
-                  <ArrowRight className="w-3 h-3" />
-                </div>
-              </div>
-            </Link>
-
-            {/* Cables */}
-            <Link
-              to="/accessories/cables"
-              className="relative aspect-[4/3] rounded-[18px] p-4 border border-[#E7E5E0] overflow-hidden flex flex-col justify-between shadow-2xs active:scale-[0.98] transition-transform block bg-[#FAF5EE]"
-              aria-label="Shop Cables"
-            >
-              <img
-                src="/category_image/cables.png"
-                alt="Cables"
-                className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
-              />
-              {/* Opacity layer between image and text for readability */}
-              <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-white/65 via-50% to-transparent pointer-events-none" />
-
-              <div className="flex items-start justify-between gap-1.5 relative z-10">
-                <div>
-                  <h3 className="text-[14px] sm:text-[15px] font-semibold text-[#141414] leading-snug">
-                    Cables
-                  </h3>
-                  <p className="text-[11px] text-[#4A4A4A] font-medium mt-0.5 leading-tight">
-                    Fast charging from ₹249
-                  </p>
-                </div>
-                <div className="w-7 h-7 rounded-full bg-white shadow-2xs flex items-center justify-center text-[#141414] shrink-0">
-                  <ArrowRight className="w-3 h-3" />
-                </div>
-              </div>
-            </Link>
-
-            {/* Watch straps */}
-            <Link
-              to="/accessories/watch-strap"
-              className="relative aspect-[4/3] rounded-[18px] p-4 border border-[#E7E5E0] overflow-hidden flex flex-col justify-between shadow-2xs active:scale-[0.98] transition-transform block bg-[#FAF3EE]"
-              aria-label="Shop Watch straps"
-            >
-              <img
-                src="/category_image/strap.png"
-                alt="Watch straps"
-                className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
-              />
-              {/* Opacity layer between image and text for readability */}
-              <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-white/65 via-50% to-transparent pointer-events-none" />
-
-              <div className="flex items-start justify-between gap-1.5 relative z-10">
-                <div>
-                  <h3 className="text-[14px] sm:text-[15px] font-semibold text-[#141414] leading-snug">
-                    Watch straps
-                  </h3>
-                  <p className="text-[11px] text-[#4A4A4A] font-medium mt-0.5 leading-tight">
-                    Magnetic · 3 colours
-                  </p>
-                </div>
-                <div className="w-7 h-7 rounded-full bg-white shadow-2xs flex items-center justify-center text-[#141414] shrink-0">
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </div>
-              </div>
-            </Link>
+              </Link>
+            ))}
           </div>
         </div>
       </div>
