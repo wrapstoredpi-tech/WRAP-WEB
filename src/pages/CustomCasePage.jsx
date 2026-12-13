@@ -101,23 +101,64 @@ function SvgLens({ id, cx, cy, r }) {
   );
 }
 
+function Flash({ id, cx, cy, r }) {
+  return <circle cx={cx} cy={cy} r={r} fill={`url(#${id}-flash)`} stroke="#9C9A92" strokeWidth="0.6" />;
+}
+
+function Sensor({ cx, cy, r }) {
+  return <circle cx={cx} cy={cy} r={r} fill="#1A1B1F" stroke="#8E8F93" strokeWidth="0.7" />;
+}
+
 function CameraCutout({ layout }) {
   const id = `cam-${layout}`;
 
-  if (layout === 'samsung' || layout === 'samsung-ultra') {
-    const lenses = layout === 'samsung-ultra' ? [14, 38, 62, 86] : [16, 44, 72];
+  // iPhone 17 Pro / Pro Max: camera plateau across the full width of the back
+  if (layout === 'iphone-17-pro') {
     return (
-      <svg viewBox="0 0 40 100" className="absolute top-[3.5%] left-[6%] w-[24%] pointer-events-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.25)]" aria-hidden="true">
+      <svg
+        viewBox="0 0 100 58"
+        preserveAspectRatio="xMidYMin meet"
+        className="absolute top-0 left-0 w-full pointer-events-none drop-shadow-[0_3px_4px_rgba(0,0,0,0.28)]"
+        aria-hidden="true"
+      >
         <LensDefs id={id} />
-        {lenses.map((cy) => (
-          <SvgLens key={cy} id={id} cx={18} cy={cy} r={layout === 'samsung-ultra' ? 10.5 : 12} />
-        ))}
-        <circle cx={35} cy={lenses[0] + 2} r={3.2} fill={`url(#${id}-flash)`} />
+        <path d="M0 0 H100 V48 Q100 56 92 56 H8 Q0 56 0 48 Z" fill={`url(#${id}-lip)`} />
+        <path d="M0 0 H100 V45.5 Q100 53.5 92 53.5 H8 Q0 53.5 0 45.5 Z" fill={`url(#${id}-island)`} />
+        <path d="M2 53.3 H98" stroke="rgba(255,255,255,0.7)" strokeWidth="0.5" />
+        <SvgLens id={id} cx={18} cy={15} r={11} />
+        <SvgLens id={id} cx={18} cy={38.5} r={11} />
+        <SvgLens id={id} cx={38.5} cy={27} r={11} />
+        <Flash id={id} cx={84} cy={14} r={4.5} />
+        <Sensor cx={84} cy={37} r={3.8} />
+        <circle cx={72} cy={26} r={1} fill="#55565B" />
+      </svg>
+    );
+  }
+
+  if (layout === 'samsung-ultra') {
+    return (
+      <svg viewBox="0 0 60 100" className="absolute top-[3.5%] left-[6%] w-[30%] pointer-events-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.25)]" aria-hidden="true">
+        <LensDefs id={id} />
+        {[15, 42, 69].map((cy) => <SvgLens key={cy} id={id} cx={16} cy={cy} r={12.5} />)}
+        <SvgLens id={id} cx={42} cy={15} r={8.5} />
+        <Flash id={id} cx={42} cy={34} r={3.6} />
+        <Sensor cx={42} cy={45} r={2.6} />
+      </svg>
+    );
+  }
+
+  if (layout === 'samsung') {
+    return (
+      <svg viewBox="0 0 44 100" className="absolute top-[3.5%] left-[6%] w-[24%] pointer-events-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.25)]" aria-hidden="true">
+        <LensDefs id={id} />
+        {[16, 44, 72].map((cy) => <SvgLens key={cy} id={id} cx={17} cy={cy} r={12} />)}
+        <Flash id={id} cx={37} cy={16} r={3.4} />
       </svg>
     );
   }
 
   const isPro = layout === 'iphone-pro';
+  const isPill = layout === 'iphone-pill';
   return (
     <svg
       viewBox="0 0 100 100"
@@ -130,20 +171,31 @@ function CameraCutout({ layout }) {
       {/* Phone's own camera plateau showing through */}
       <rect x="3.5" y="3.5" width="93" height="93" rx="22.5" fill={`url(#${id}-island)`} />
       <rect x="3.5" y="3.5" width="93" height="93" rx="22.5" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="0.8" />
-      {isPro ? (
+      {isPro && (
         <>
           <SvgLens id={id} cx={29} cy={29} r={20} />
           <SvgLens id={id} cx={29} cy={71} r={20} />
           <SvgLens id={id} cx={71} cy={50} r={20} />
-          <circle cx={72} cy={19} r={6.2} fill={`url(#${id}-flash)`} stroke="#9C9A92" strokeWidth="0.6" />
-          <circle cx={72} cy={81} r={5.2} fill="#1A1B1F" stroke="#8E8F93" strokeWidth="0.8" />
+          <Flash id={id} cx={72} cy={19} r={6.2} />
+          <Sensor cx={72} cy={81} r={5.2} />
           <circle cx={88} cy={50} r={1.6} fill="#55565B" />
         </>
-      ) : (
+      )}
+      {isPill && (
+        <>
+          {/* Vertical glass pill holding both lenses */}
+          <rect x="13" y="8" width="44" height="84" rx="22" fill="#2A2B30" stroke={`url(#${id}-ring)`} strokeWidth="1.6" />
+          <SvgLens id={id} cx={35} cy={30} r={18} />
+          <SvgLens id={id} cx={35} cy={70} r={18} />
+          <Flash id={id} cx={77} cy={22} r={7} />
+          <circle cx={77} cy={50} r={1.6} fill="#55565B" />
+        </>
+      )}
+      {!isPro && !isPill && (
         <>
           <SvgLens id={id} cx={30} cy={30} r={21} />
           <SvgLens id={id} cx={70} cy={70} r={21} />
-          <circle cx={73} cy={26} r={6.5} fill={`url(#${id}-flash)`} stroke="#9C9A92" strokeWidth="0.6" />
+          <Flash id={id} cx={73} cy={26} r={6.5} />
           <circle cx={27} cy={77} r={1.8} fill="#55565B" />
         </>
       )}
