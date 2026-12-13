@@ -391,10 +391,6 @@ export async function findOrCreatePendingOrder(
   { contact, delivery, validatedCart, onlineUserId = null, coupon = null },
   { db = serverSupabase } = {}
 ) {
-  const effectiveDiscount = coupon ? Math.max(0, Number(coupon.discountAmount || 0)) : 0;
-  const effectiveShipping = coupon
-    ? Math.max(0, Number(coupon.shippingFee ?? validatedCart.shippingFee))
-    : validatedCart.shippingFee;
   const effectiveGrandTotal = coupon
     ? Math.max(0, Number(coupon.grandTotal ?? validatedCart.grandTotal))
     : validatedCart.grandTotal;
@@ -442,7 +438,7 @@ export async function findOrCreatePendingOrder(
   }
 
   const created = await createPendingInternalOrder(
-    { contact: { ...contact, email: cleanEmail }, delivery, validatedCart, onlineUserId },
+    { contact: { ...contact, email: cleanEmail }, delivery, validatedCart, onlineUserId, coupon },
     { db }
   );
   return {
@@ -455,9 +451,16 @@ export async function findOrCreatePendingOrder(
  * Creates an internal order in Supabase with PENDING payment status before Razorpay order creation.
  */
 export async function createPendingInternalOrder(
-  { contact, delivery, validatedCart, onlineUserId = null },
+  { contact, delivery, validatedCart, onlineUserId = null, coupon = null },
   { db = serverSupabase } = {}
 ) {
+  const effectiveDiscount = coupon ? Math.max(0, Number(coupon.discountAmount || 0)) : 0;
+  const effectiveShipping = coupon
+    ? Math.max(0, Number(coupon.shippingFee ?? validatedCart.shippingFee))
+    : validatedCart.shippingFee;
+  const effectiveGrandTotal = coupon
+    ? Math.max(0, Number(coupon.grandTotal ?? validatedCart.grandTotal))
+    : validatedCart.grandTotal;
   const cleanPhone = (contact.phone || '').replace(/\D/g, '');
   const shippingAddress = buildShippingAddress(delivery, validatedCart.validatedState);
 
