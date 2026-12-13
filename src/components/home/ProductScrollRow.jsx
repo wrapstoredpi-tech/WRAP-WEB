@@ -11,7 +11,7 @@ export function ProductScrollRow({
   viewAllText = 'View all',
   products = [],
   isComboRow = false,
-  outlinedButton = false,
+  outlinedButton = true,
   className = '',
 }) {
   const scrollContainerRef = useRef(null);

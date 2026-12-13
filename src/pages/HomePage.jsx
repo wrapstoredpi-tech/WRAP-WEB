@@ -16,6 +16,7 @@ import { fetchBestSellersMap } from '../lib/productRowAdapter';
 import { selectDealOfTheDay } from '../lib/dealFeaturedAdapter';
 import { watchPinnedDealId } from '../lib/storefrontDeal';
 import { DealOfTheDaySection } from '../components/home/DealOfTheDaySection';
+import { CustomiseBanner } from '../components/home/CustomiseBanner';
 import { setPageMeta } from '../lib/seo';
 import { isComboEligible } from '../lib/models';
 import { ChevronRight } from 'lucide-react';
@@ -428,6 +429,9 @@ export function HomePage() {
 
           {/* Featured Products Showcase */}
           <FeaturedProductsSection />
+
+          {/* Build-your-own case promo */}
+          <CustomiseBanner />
 
           {/* Section 3 - New in + Trending collections */}
           <NewInAndCollections />
