@@ -5,6 +5,7 @@ import { useIntro } from '../../context/IntroContext';
 import { useIntroReveal } from '../../hooks/useIntroReveal';
 import { getHeroSlides, getCachedHeroSlidesOnly, fetchHeroSlides } from '../../lib/heroSlides';
 import { modelToSlug } from '../../lib/models';
+import { bannerText } from './bannerText';
 
 /**
  * Rewrites old query-string link URLs (?category=..., ?subcategory=...) to modern routes.
@@ -322,35 +323,35 @@ export function HeroFirstScreen() {
 
           {/* ─────────────────────────────────────────────────────────────────
               Text Center-Left Aligned to Shared Container
-              Headline (DM Serif Display), tag_subtitle as one line, one button
+              Headline, subtitle and pill button share the Deal of the Day styles (bannerText.js)
               ───────────────────────────────────────────────────────────────── */}
           <div className="absolute inset-0 z-20 pointer-events-none flex flex-col justify-center">
             <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8 pointer-events-none">
-              <div className="max-w-xl text-left space-y-1.5 sm:space-y-2">
+              <div className="max-w-xl text-left">
                 {currentSlide.tag && (
-                  <h1 className="text-white text-[28px] sm:text-[38px] lg:text-[44px] font-semibold tracking-[-0.025em] leading-[1.1] drop-shadow-md">
+                  <h1 className={`${bannerText.title} drop-shadow-md`}>
                     {currentSlide.tag}
                   </h1>
                 )}
                 {currentSlide.tagSubtitle && (
-                  <p className="text-white/90 text-[13px] sm:text-[15px] font-normal truncate drop-shadow-sm max-w-lg">
+                  <p className={`mt-3 ${bannerText.line} drop-shadow-sm`}>
                     {currentSlide.tagSubtitle}
                   </p>
                 )}
-                <div className="pt-2">
+                <div className="mt-5">
                   {/^https?:\/\//i.test(rewrittenLink) ? (
                     <a
                       href={rewrittenLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="pointer-events-auto inline-flex items-center justify-center px-6 py-2.5 sm:py-3 bg-[#141414] hover:bg-black text-white text-[13px] sm:text-[14px] font-semibold rounded-[6px] transition-colors shadow-md cursor-pointer border border-white/10"
+                      className={`pointer-events-auto ${bannerText.pillButton}`}
                     >
                       {getHeroButtonText(rewrittenLink)}
                     </a>
                   ) : (
                     <Link
                       to={rewrittenLink}
-                      className="pointer-events-auto inline-flex items-center justify-center px-6 py-2.5 sm:py-3 bg-[#141414] hover:bg-black text-white text-[13px] sm:text-[14px] font-semibold rounded-[6px] transition-colors shadow-md cursor-pointer border border-white/10"
+                      className={`pointer-events-auto ${bannerText.pillButton}`}
                     >
                       {getHeroButtonText(rewrittenLink)}
                     </Link>

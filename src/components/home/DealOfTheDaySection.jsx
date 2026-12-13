@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { deal as dealConfig } from '../../config/deal';
 import { formatINR } from '../../lib/currency';
+import { bannerText } from './bannerText';
 
 const FALLBACK_LINE = "Today's pick at WrapStore. Grab it at the deal price while stock lasts.";
 
@@ -88,7 +89,7 @@ export function DealOfTheDaySection({ dealData }) {
 
           {/* Copy */}
           <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8 lg:p-12 lg:max-w-[52%]">
-            <p className="flex items-center gap-2 text-white/90 text-[12px] sm:text-[13px] font-medium italic uppercase tracking-[0.06em]">
+            <p className={bannerText.eyebrow}>
               {dealConfig.heading || 'Deal of the day'}
               {percentOff > 0 && (
                 <span className="not-italic rounded-full bg-white/15 border border-white/25 px-2 py-0.5 text-[11px] tracking-normal">
@@ -99,14 +100,14 @@ export function DealOfTheDaySection({ dealData }) {
 
             <h2
               id="deal-of-the-day-title"
-              className="mt-2 font-['Bebas_Neue',Inter,sans-serif] uppercase text-white text-[44px] sm:text-[56px] lg:text-[68px] leading-[0.95] tracking-[0.005em] line-clamp-2"
+              className={`mt-2 ${bannerText.title}`}
             >
               <Link to={productUrl} className="hover:text-white/90 transition-colors">
                 {product.name}
               </Link>
             </h2>
 
-            <p className="mt-3 text-white/90 text-[14px] sm:text-[16px] leading-[1.45] max-w-[560px] line-clamp-2">
+            <p className={`mt-3 ${bannerText.line}`}>
               {line}
             </p>
 
@@ -125,7 +126,7 @@ export function DealOfTheDaySection({ dealData }) {
 
             <Link
               to={productUrl}
-              className="mt-5 inline-flex items-center justify-center min-h-[48px] px-8 rounded-full bg-white text-[#141414] text-[15px] sm:text-[16px] font-medium shadow-sm hover:bg-[#F0EFEC] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#282827]"
+              className={`mt-5 ${bannerText.pillButton}`}
             >
               {dealConfig.buttonText || 'Shop now'}
             </Link>
