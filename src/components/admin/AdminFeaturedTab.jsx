@@ -10,7 +10,7 @@ import {
 import { formatINR } from '../../lib/currency';
 import { supabase } from '../../lib/supabase';
 import { selectDealOfTheDay } from '../../lib/dealFeaturedAdapter';
-import { fetchPinnedDealId, savePinnedDealId } from '../../lib/storefrontDeal';
+import { watchPinnedDealId, savePinnedDealId } from '../../lib/storefrontDeal';
 
 export function AdminFeaturedTab({
   products = [],
@@ -20,15 +20,7 @@ export function AdminFeaturedTab({
   const [savingDeal, setSavingDeal] = useState(false);
 
   // Pinned deal lives in the storefront_deal table so every visitor sees it
-  useEffect(() => {
-    let active = true;
-    fetchPinnedDealId().then((id) => {
-      if (active) setPinnedDealId(id);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  useEffect(() => watchPinnedDealId(setPinnedDealId), []);
   const [search, setSearch] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
   const [updatingProductIds, setUpdatingProductIds] = useState(new Set());
