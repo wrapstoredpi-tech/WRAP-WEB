@@ -13,3 +13,4 @@ The repo SQL files were historically hand-run and do not all match live. This lo
 | 2026-12-13 | bestsellers_and_favourites_20261213 | 20261213_bestsellers_and_favourites_live.sql | get_bestsellers (anon-callable, search_path '', limit capped at 50, excludes cancelled/refunded) and customer_favourites (owner-only RLS incl. UPDATE for upsert). Verified as anon and as a customer. |
 
 Rollback reference for the lockdown: `/mnt/project-files/audit/pre-lockdown-snapshot-2026-12-13.sql` (project files, not in git).
+| 2026-12-13 | storefront_deal_of_the_day_20261213 | 20261213_storefront_deal_of_the_day.sql | One-row `storefront_deal` table for the Deal of the Day pin (user approved). Public select, active-staff update only (column grant on product_id/updated_at/updated_by). Verified anon PATCH is refused. Seeded with Leather Ferrari Case, the product the admin had pinned in their browser. |

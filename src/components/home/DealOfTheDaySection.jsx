@@ -2,101 +2,133 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { deal as dealConfig } from '../../config/deal';
 import { formatINR } from '../../lib/currency';
-import { SpotlightPhoto } from './SpotlightPhoto';
 
+const FALLBACK_LINE = "Today's pick at WrapStore. Grab it at the deal price while stock lasts.";
+
+function firstSentences(text, max = 160) {
+  const clean = String(text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const lastStop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '));
+  return lastStop > 60 ? cut.slice(0, lastStop + 1) : `${cut.slice(0, cut.lastIndexOf(' '))}…`;
+}
+
+/**
+ * Full-width "Deal of the day" banner.
+ * Photo fills the right side, a soft grey wash with a light beam sits on the left,
+ * copy and a white pill button sit bottom-left (mobile: photo on top, copy over a dark fade).
+ */
 export function DealOfTheDaySection({ dealData }) {
   if (!dealData || !dealData.product) return null;
 
   const { product, sellingPrice, mrp, percentOff, savings } = dealData;
   const availableStock = Number(product.available_stock ?? product.current_stock ?? 0);
-  const shortLine = dealConfig.shortLine || '';
   const photoSrc = dealConfig.image || product.image_url || product.primary_image;
+  const productUrl = `/product/${product.id}`;
+  const line = dealConfig.shortLine || firstSentences(product.description) || FALLBACK_LINE;
 
   return (
-    <section
-      aria-labelledby="deal-of-the-day-title"
-      className="w-full bg-[#F4F3F0] border-y border-[#E5E5E3] py-8 sm:py-10 lg:py-12 select-none"
-    >
+    <section aria-labelledby="deal-of-the-day-title" className="w-full bg-[#FAFAF9] py-8 sm:py-10 lg:py-12">
       <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8">
-        {/* On Mobile: H2 sits at the top */}
-        <h2 className="lg:hidden font-semibold text-[28px] sm:text-[32px] leading-[1.1] tracking-[-0.025em] text-[#141414] mb-4">
-          {dealConfig.heading || 'Deal of the day'}
-        </h2>
-
-        {/* 12-Column Grid: Text 5 cols on Left, Photo 7 cols on Right (Desktop)
-            Mobile: Photo, then Text/Price/Button */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
-          
-          {/* Photo: Desktop Right 7 cols (order-2), Mobile Top (order-1) */}
-          <div className="order-1 lg:order-2 lg:col-span-7">
-            <Link to={`/product/${product.id}`} tabIndex={-1} aria-hidden="true" className="block cursor-pointer">
-              <SpotlightPhoto
+        <div className="relative w-full overflow-hidden rounded-[8px] bg-[#282827] lg:bg-[#4A4A48] min-h-[560px] sm:min-h-[520px] lg:min-h-[480px] isolate">
+          {/* Product photo: right side on desktop, top on mobile */}
+          <Link
+            to={productUrl}
+            tabIndex={-1}
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-[62%] lg:h-full lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[64%] block"
+          >
+            {photoSrc ? (
+              <img
                 src={photoSrc}
-                alt={product.name}
-                customImage={dealConfig.image}
+                alt=""
+                loading="lazy"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
               />
-            </Link>
-          </div>
+            ) : null}
+          </Link>
 
-          {/* Text: Desktop Left 5 cols (order-1), Mobile Bottom (order-2) */}
-          <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col justify-center space-y-5">
-            {/* H2 on Desktop only */}
+          {/* Desktop: grey wash fading into the photo */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 hidden lg:block"
+            style={{
+              background:
+                'linear-gradient(90deg, #4A4A48 0%, #4A4A48 38%, rgba(74,74,72,0.85) 48%, rgba(74,74,72,0.45) 60%, rgba(74,74,72,0.12) 72%, rgba(74,74,72,0) 82%)',
+            }}
+          />
+          {/* Mobile: dark fade under the copy */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 lg:hidden"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(40,40,39,0) 22%, rgba(40,40,39,0.55) 40%, rgba(40,40,39,0.92) 54%, #282827 62%)',
+            }}
+          />
+          {/* Light beam from the top left */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -left-10 w-[70%] h-[140%] opacity-60 mix-blend-screen"
+            style={{
+              background:
+                'linear-gradient(115deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.10) 22%, rgba(255,255,255,0) 45%)',
+            }}
+          />
+          {/* Bottom shade so white text stays readable */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 hidden lg:block"
+            style={{ background: 'linear-gradient(0deg, rgba(20,20,20,0.45) 0%, rgba(20,20,20,0) 100%)' }}
+          />
+
+          {/* Copy */}
+          <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8 lg:p-12 lg:max-w-[52%]">
+            <p className="flex items-center gap-2 text-white/90 text-[12px] sm:text-[13px] font-medium italic uppercase tracking-[0.06em]">
+              {dealConfig.heading || 'Deal of the day'}
+              {percentOff > 0 && (
+                <span className="not-italic rounded-full bg-white/15 border border-white/25 px-2 py-0.5 text-[11px] tracking-normal">
+                  {percentOff}% off
+                </span>
+              )}
+            </p>
+
             <h2
               id="deal-of-the-day-title"
-              className="hidden lg:block font-semibold text-[40px] leading-[1.1] tracking-[-0.025em] text-[#141414]"
+              className="mt-2 font-['Bebas_Neue',Inter,sans-serif] uppercase text-white text-[44px] sm:text-[56px] lg:text-[68px] leading-[0.95] tracking-[0.005em] line-clamp-2"
             >
-              {dealConfig.heading || 'Deal of the day'}
+              <Link to={productUrl} className="hover:text-white/90 transition-colors">
+                {product.name}
+              </Link>
             </h2>
 
-            {/* Product Name (Poppins 600, 2 lines max) */}
-            <div className="space-y-1.5">
-              <Link to={`/product/${product.id}`} className="block hover:text-[#B0521F] transition-colors cursor-pointer">
-                <h3 className="font-sans font-semibold text-[18px] sm:text-[20px] text-[#141414] leading-[1.3] line-clamp-2">
-                  {product.name}
-                </h3>
-              </Link>
+            <p className="mt-3 text-white/90 text-[14px] sm:text-[16px] leading-[1.45] max-w-[560px] line-clamp-2">
+              {line}
+            </p>
 
-              {/* Optional short line from config */}
-              {shortLine ? (
-                <p className="font-sans font-normal text-[14px] text-[#6B6B6B] leading-[1.5]">
-                  {shortLine}
-                </p>
-              ) : null}
+            <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-white">
+              <span className="text-[22px] sm:text-[24px] font-bold tabular-nums">{formatINR(sellingPrice)}</span>
+              {mrp > sellingPrice && (
+                <span className="text-[15px] text-white/70 line-through tabular-nums">{formatINR(mrp)}</span>
+              )}
+              {savings > 0 && (
+                <span className="text-[13px] sm:text-[14px] font-medium text-white/90">You save {formatINR(savings)}</span>
+              )}
+              {availableStock > 0 && availableStock <= 5 && (
+                <span className="text-[13px] font-semibold text-[#F2B48C]">Only {availableStock} left</span>
+              )}
             </div>
 
-            {/* Price Block: selling price 700 28px, struck MRP, savings */}
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-baseline gap-3">
-                <span className="font-sans font-bold text-[28px] tabular-nums text-[#141414]">
-                  {formatINR(sellingPrice)}
-                </span>
-                {mrp > sellingPrice && (
-                  <span className="font-sans font-normal text-[16px] tabular-nums text-[#6B6B6B] line-through">
-                    {formatINR(mrp)}
-                  </span>
-                )}
-              </div>
-              <div className="font-sans font-medium text-[14px] text-[#141414]">
-                You save {formatINR(savings)} ({percentOff}% off)
-              </div>
-            </div>
-
-            {/* Only N left (only when available_stock <= 5) */}
-            {availableStock <= 5 && availableStock > 0 && (
-              <p className="font-sans font-medium text-[13px] text-[#B0521F]">
-                Only {availableStock} left
-              </p>
-            )}
-
-            {/* Button: Shop the deal linking to product page */}
-            <div className="pt-2">
-              <Link
-                to={`/product/${product.id}`}
-                className="inline-flex items-center justify-center min-h-[44px] px-8 py-3 bg-[#141414] hover:bg-[#383836] text-white font-sans font-semibold text-[15px] rounded-[6px] transition-colors focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2 text-center cursor-pointer"
-              >
-                {dealConfig.buttonText || 'Shop the deal'}
-              </Link>
-            </div>
+            <Link
+              to={productUrl}
+              className="mt-5 inline-flex items-center justify-center min-h-[48px] px-8 rounded-full bg-white text-[#141414] text-[15px] sm:text-[16px] font-medium shadow-sm hover:bg-[#F0EFEC] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#282827]"
+            >
+              {dealConfig.buttonText || 'Shop now'}
+            </Link>
           </div>
         </div>
       </div>
