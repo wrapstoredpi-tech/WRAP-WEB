@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Sparkles,
   Tag,
@@ -9,13 +9,26 @@ import {
 } from 'lucide-react';
 import { formatINR } from '../../lib/currency';
 import { supabase } from '../../lib/supabase';
-import { getPinnedDealId } from '../../lib/dealFeaturedAdapter';
+import { selectDealOfTheDay } from '../../lib/dealFeaturedAdapter';
+import { fetchPinnedDealId, savePinnedDealId } from '../../lib/storefrontDeal';
 
 export function AdminFeaturedTab({
   products = [],
   onRefreshProducts,
 }) {
-  const [pinnedDealId, setPinnedDealId] = useState(() => getPinnedDealId());
+  const [pinnedDealId, setPinnedDealId] = useState(null);
+  const [savingDeal, setSavingDeal] = useState(false);
+
+  // Pinned deal lives in the storefront_deal table so every visitor sees it
+  useEffect(() => {
+    let active = true;
+    fetchPinnedDealId().then((id) => {
+      if (active) setPinnedDealId(id);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [search, setSearch] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
   const [updatingProductIds, setUpdatingProductIds] = useState(new Set());
@@ -77,15 +90,23 @@ export function AdminFeaturedTab({
     }
   };
 
-  const handlePinDeal = (productId) => {
+  const handlePinDeal = async (productId) => {
+    if (savingDeal) return;
+    const previousId = pinnedDealId;
     const newId = pinnedDealId === productId ? null : productId;
     setPinnedDealId(newId);
-    if (newId) {
-      localStorage.setItem('wrapstore_pinned_deal_id', newId);
-      showNotification('Deal of the Day product updated!');
-    } else {
-      localStorage.removeItem('wrapstore_pinned_deal_id');
-      showNotification('Deal of the Day reset to daily discount rotation');
+    setSavingDeal(true);
+    try {
+      await savePinnedDealId(newId);
+      showNotification(
+        newId ? 'Deal of the Day updated on the storefront' : 'Deal of the Day reset to daily discount rotation'
+      );
+    } catch (err) {
+      console.error('Error saving Deal of the Day:', err);
+      setPinnedDealId(previousId);
+      showNotification(`Failed to update Deal of the Day: ${err.message || 'Database error'}`);
+    } finally {
+      setSavingDeal(false);
     }
   };
 
@@ -94,9 +115,10 @@ export function AdminFeaturedTab({
     return products.filter(getIsFeatured);
   }, [products, optimisticOverrides]);
 
-  const activeDealProduct = products.find((p) => p.id === pinnedDealId) ||
-    products.find((p) => (p.mrp && p.mrp > p.selling_price) || (p.discount_percentage && p.discount_percentage > 0)) ||
-    products[0];
+  // Same selection the storefront uses, so this card shows what customers see
+  const liveDeal = useMemo(() => selectDealOfTheDay(products, pinnedDealId), [products, pinnedDealId]);
+  const activeDealProduct = liveDeal?.product || null;
+  const pinnedNotShown = Boolean(pinnedDealId) && activeDealProduct?.id !== pinnedDealId;
 
   const filteredProducts = products.filter((p) => {
     if (!search.trim()) return true;
@@ -276,8 +298,18 @@ export function AdminFeaturedTab({
             )}
           </div>
 
+          {pinnedNotShown && (
+            <div className="text-[12px] text-[#B0521F] bg-[#B0521F]/10 rounded-[4px] px-3 py-2 mb-3">
+              The pinned product isn't shown because it is out of stock, hidden, or less than 5% off. The storefront is using today's automatic pick instead.
+            </div>
+          )}
+          {!activeDealProduct && (
+            <div className="text-[12px] text-[#6B6B6B] mb-3">
+              No in-stock product is at least 5% off, so the Deal of the Day banner is hidden on the storefront.
+            </div>
+          )}
           <div className="text-[12px] text-[#6B6B6B] pt-3 border-t border-[#E5E5E3]">
-            Select any discounted product from the catalog below to pin it as the Deal of the Day.
+            Pin a product below (at least 5% off and in stock) to show it as the Deal of the Day banner on the home page. Unpin it to rotate a discounted product each day.
           </div>
         </div>
       </div>
@@ -380,6 +412,7 @@ export function AdminFeaturedTab({
                       <button
                         type="button"
                         onClick={() => handlePinDeal(p.id)}
+                        disabled={savingDeal}
                         className={`inline-flex items-center gap-1 px-3 py-1 text-[11px] font-semibold rounded-[4px] transition-colors cursor-pointer ${
                           isPinnedDeal
                             ? 'bg-[#B0521F] text-white shadow-sm'

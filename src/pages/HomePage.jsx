@@ -14,6 +14,8 @@ import { useProductsContext } from '../context/ProductsContext';
 import { deriveFilterOptions, PRICE_RANGES } from '../lib/useProducts';
 import { fetchBestSellersMap } from '../lib/productRowAdapter';
 import { selectDealOfTheDay } from '../lib/dealFeaturedAdapter';
+import { fetchPinnedDealId, DEAL_UPDATED_EVENT } from '../lib/storefrontDeal';
+import { DealOfTheDaySection } from '../components/home/DealOfTheDaySection';
 import { setPageMeta } from '../lib/seo';
 import { isComboEligible } from '../lib/models';
 import { ChevronRight } from 'lucide-react';
@@ -48,10 +50,26 @@ export function HomePage() {
     refetch,
   } = useProductsContext();
 
-  // Deal of the day selection
+  // Deal of the day: admin pin from storefront_deal, else daily rotation
+  // undefined = still loading, so the banner doesn't flash a different product first
+  const [pinnedDealId, setPinnedDealId] = useState(undefined);
+  useEffect(() => {
+    let active = true;
+    fetchPinnedDealId().then((id) => {
+      if (active) setPinnedDealId(id);
+    });
+    const onUpdated = (e) => setPinnedDealId(e.detail || null);
+    window.addEventListener(DEAL_UPDATED_EVENT, onUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(DEAL_UPDATED_EVENT, onUpdated);
+    };
+  }, []);
+
   const dealData = useMemo(() => {
-    return selectDealOfTheDay(liveProducts);
-  }, [liveProducts]);
+    if (pinnedDealId === undefined) return null;
+    return selectDealOfTheDay(liveProducts, pinnedDealId);
+  }, [liveProducts, pinnedDealId]);
 
   // Derived Product Rows for Home Page (Featured, Combos, New Arrivals)
   // All in-stock only; each section hidden if fewer than 4 products
@@ -412,6 +430,9 @@ export function HomePage() {
 
           {/* Section 2 - Shop by category */}
           <ShopByCategoryBento />
+
+          {/* Deal of the day banner (admin pin, else daily rotation; hidden when nothing qualifies) */}
+          <DealOfTheDaySection dealData={dealData} />
 
           {/* Featured Products Showcase */}
           <FeaturedProductsSection />

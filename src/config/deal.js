@@ -14,7 +14,7 @@ export const deal = {
   shortLine: '', // default empty, hidden when empty
   productId: null, // Pin a specific product ID if desired
   image: null, // e.g. '/home/deal.webp'
-  buttonText: 'Shop the deal',
+  buttonText: 'Shop now',
 };
 
 export default deal;

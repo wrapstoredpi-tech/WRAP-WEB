@@ -69,13 +69,11 @@ export function isBaseEligible(p) {
   return isOnlineVisible && isActive && notRejected && availableStock > 0;
 }
 
+/**
+ * Fallback pin from config. The live pin comes from the storefront_deal table
+ * (see lib/storefrontDeal.js) and is passed to selectDealOfTheDay.
+ */
 export function getPinnedDealId() {
-  if (typeof window !== 'undefined') {
-    try {
-      const pinned = localStorage.getItem('wrapstore_pinned_deal_id');
-      if (pinned) return pinned;
-    } catch {}
-  }
   return dealConfig?.productId || null;
 }
 
@@ -97,7 +95,7 @@ export function getPinnedFeaturedId() {
  * - Otherwise sort by id, index = IST day number % count
  * - If nothing is eligible, return null (section hides)
  */
-export function selectDealOfTheDay(products) {
+export function selectDealOfTheDay(products, pinnedProductId = null) {
   if (!products || products.length === 0) return null;
 
   const eligible = [];
@@ -114,7 +112,7 @@ export function selectDealOfTheDay(products) {
   }
 
   // 1. Config or Admin pinned deal
-  const pinnedDealId = getPinnedDealId();
+  const pinnedDealId = pinnedProductId || getPinnedDealId();
   if (pinnedDealId) {
     const pinned = eligible.find((item) => item.product.id === pinnedDealId);
     if (pinned) return pinned;
