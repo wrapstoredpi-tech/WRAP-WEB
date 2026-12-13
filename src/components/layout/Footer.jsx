@@ -450,6 +450,19 @@ export function Footer() {
           </div>
         </div>
 
+        {/* Studio credit: smallest, quietest line on the page */}
+        <p className="mt-6 text-center text-[11px] tracking-[0.02em] text-[#8A8A8A]">
+          Built with precision from{' '}
+          <a
+            href="https://pixelint.in"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#5A5A5A] underline underline-offset-2 decoration-[#D4D1CA] hover:text-[#141414] hover:decoration-[#141414] transition-colors"
+          >
+            pixelint
+          </a>
+        </p>
+
       </div>
     </footer>
   );
