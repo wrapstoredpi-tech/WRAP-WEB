@@ -73,6 +73,7 @@ export function CheckoutPage() {
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState('idle'); // 'idle' | 'verifying' | 'pending' | 'success' | 'error'
   const [paymentError, setPaymentError] = useState(null);
   const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -343,6 +344,7 @@ export function CheckoutPage() {
         },
         handler: async function (response) {
           setIsVerifying(true);
+          setVerificationStatus('verifying');
           setPaymentError(null);
 
           try {
@@ -356,51 +358,63 @@ export function CheckoutPage() {
             });
 
             if (verifyRes.success) {
-              clearCart();
-              navigate('/order-confirmation', {
-                state: {
-                  order: verifyRes.order || {
-                    id: checkoutSession.orderId,
-                    orderId: checkoutSession.orderNumber,
-                    order_number: checkoutSession.orderNumber,
-                    payment_reference: response.razorpay_payment_id,
-                    razorpay_payment_id: response.razorpay_payment_id,
-                    payment_status: 'PAID',
-                    order_status: 'CONFIRMED',
-                    subtotal: checkoutSession.subtotal,
-                    shippingFee: checkoutSession.shippingFee,
-                    total: checkoutSession.total,
-                    items: items.map((l) => ({
-                      product_name: l.product.name,
-                      name: l.product.name,
-                      quantity: l.quantity,
-                      unit_price: l.product.selling_price,
-                      price: l.product.selling_price,
-                      color: l.selected_color,
-                      selected_model: l.selected_model,
-                    })),
-                    delivery: {
-                      address: fields.address.trim(),
-                      city: fields.city.trim(),
-                      state: fields.state.trim() || 'Tamil Nadu',
-                      pincode: fields.pincode.trim(),
-                    },
-                    contact: {
-                      name: fields.name.trim(),
-                      phone: fields.phone.trim(),
-                      email: fields.email.trim(),
+              setVerificationStatus('success');
+              setTimeout(() => {
+                clearCart();
+                navigate('/order-confirmation', {
+                  state: {
+                    order: verifyRes.order || {
+                      id: checkoutSession.orderId,
+                      orderId: checkoutSession.orderNumber,
+                      order_number: checkoutSession.orderNumber,
+                      payment_reference: response.razorpay_payment_id,
+                      razorpay_payment_id: response.razorpay_payment_id,
+                      payment_status: 'PAID',
+                      order_status: 'CONFIRMED',
+                      subtotal: checkoutSession.subtotal,
+                      shippingFee: checkoutSession.shippingFee,
+                      total: checkoutSession.total,
+                      items: items.map((l) => ({
+                        product_name: l.product.name,
+                        name: l.product.name,
+                        quantity: l.quantity,
+                        unit_price: l.product.selling_price,
+                        price: l.product.selling_price,
+                        color: l.selected_color,
+                        selected_model: l.selected_model,
+                      })),
+                      delivery: {
+                        address: fields.address.trim(),
+                        city: fields.city.trim(),
+                        state: fields.state.trim() || 'Tamil Nadu',
+                        pincode: fields.pincode.trim(),
+                      },
+                      contact: {
+                        name: fields.name.trim(),
+                        phone: fields.phone.trim(),
+                        email: fields.email.trim(),
+                      },
                     },
                   },
-                },
-              });
+                });
+              }, 700);
+            } else if (verifyRes.pending) {
+              setVerificationStatus('pending');
             } else {
+              setVerificationStatus('error');
               setPaymentError(verifyRes.error || 'Payment verification failed on server. Please contact support.');
             }
           } catch (verifyErr) {
             console.error('Payment verification error:', verifyErr);
-            setPaymentError(
-              verifyErr.message || 'Payment could not be verified. If amount was debited, it will be refunded or linked within 24h.'
-            );
+            const msg = verifyErr.message || '';
+            if (msg.toLowerCase().includes('pending') || msg.toLowerCase().includes('authorized')) {
+              setVerificationStatus('pending');
+            } else {
+              setVerificationStatus('error');
+              setPaymentError(
+                msg || 'Payment could not be verified. If amount was debited, it will be refunded or linked within 24h.'
+              );
+            }
           } finally {
             setIsVerifying(false);
             setIsSubmitting(false);
@@ -885,13 +899,63 @@ export function CheckoutPage() {
                 </div>
               )}
 
-              {/* Payment Verification Banner */}
-              {isVerifying && (
-                <div className="p-3.5 bg-[#F4F3F0] border border-[#141414] rounded-[6px] text-[13px] text-[#141414] flex items-center gap-2.5">
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0 text-[#141414]" />
-                  <div>
-                    <p className="font-semibold">Verifying your payment securely...</p>
-                    <p className="text-[11px] text-[#6B6B6B]">Please do not refresh or close this tab.</p>
+              {/* Payment Verification Modal Overlay */}
+              {verificationStatus !== 'idle' && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="payment-verify-heading"
+                  className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+                >
+                  <div className="bg-white border border-[#E5E5E3] rounded-[12px] w-full max-w-sm p-6 sm:p-7 text-center shadow-2xl space-y-4">
+                    <div className="mx-auto w-14 h-14 rounded-full flex items-center justify-center bg-[#F4F3F0] border border-[#E5E5E3]">
+                      {verificationStatus === 'success' ? (
+                        <Check className="w-7 h-7 text-emerald-600" />
+                      ) : verificationStatus === 'error' ? (
+                        <AlertCircle className="w-7 h-7 text-red-600" />
+                      ) : (
+                        <div className="relative flex items-center justify-center">
+                          <Loader2 className="w-8 h-8 animate-spin text-[#141414]" />
+                          <ShieldCheck className="w-4 h-4 text-[#141414] absolute" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <h3 id="payment-verify-heading" className="text-[18px] font-semibold text-[#141414]">
+                        {verificationStatus === 'success'
+                          ? 'Payment confirmed'
+                          : verificationStatus === 'pending'
+                            ? 'Payment confirmation pending'
+                            : verificationStatus === 'error'
+                              ? 'Verification failed'
+                              : 'Verifying your payment'}
+                      </h3>
+                      <p className="text-[13px] text-[#6B6B6B] leading-relaxed">
+                        {verificationStatus === 'success'
+                          ? 'Your order has been confirmed. Redirecting to order details...'
+                          : verificationStatus === 'pending'
+                            ? 'Your bank is still confirming this transaction. Please keep this page open while we wait for confirmation.'
+                            : verificationStatus === 'error'
+                              ? paymentError || 'We could not verify your payment. Please try again.'
+                              : "We're securely confirming your transaction. Please don't refresh or close this page."}
+                      </p>
+                    </div>
+
+                    {verificationStatus === 'error' && (
+                      <button
+                        type="button"
+                        onClick={() => setVerificationStatus('idle')}
+                        className="w-full py-2.5 px-4 rounded-[6px] bg-[#141414] hover:bg-[#2A2A2A] text-white text-[13px] font-semibold transition-colors cursor-pointer"
+                      >
+                        Try again
+                      </button>
+                    )}
+
+                    <div className="pt-2 border-t border-[#F4F3F0] flex items-center justify-center gap-1.5 text-[11px] text-[#6B6B6B]">
+                      <Lock className="w-3 h-3" />
+                      <span>Secure verification powered by Razorpay</span>
+                    </div>
                   </div>
                 </div>
               )}
