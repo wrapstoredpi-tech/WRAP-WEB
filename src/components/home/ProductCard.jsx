@@ -12,7 +12,7 @@ import { combosOrderable } from '../../config/store';
 
 export function ProductCard({
   product,
-  outlinedButton = false,
+  outlinedButton = true,
   contextModel = null,
   badge = null,
   infoLine = null,
@@ -196,7 +196,7 @@ export function ProductCard({
 
           {/* Quick-Add Button */}
           {isInBag && (!isCombo || isComboOrderable) ? (
-            <div className="w-full py-1.5 px-2 bg-[#F4F3F0] text-[#6B6B6B] text-[11px] sm:text-[12px] font-medium rounded-[6px] text-center flex items-center justify-center gap-1 border border-[#E5E5E3] min-h-[30px] sm:min-h-[34px]">
+            <div className="w-full py-1.5 px-2 bg-[#F4F3F0] text-[#6B6B6B] text-[11px] sm:text-[12px] font-medium rounded-full text-center flex items-center justify-center gap-1 border-[1.5px] border-[#E5E5E3] min-h-[30px] sm:min-h-[34px]">
               <Check className="w-3.5 h-3.5 text-[#141414]" />
               <span>In bag</span>
             </div>
@@ -204,9 +204,9 @@ export function ProductCard({
             <button
               type="button"
               onClick={handleQuickAdd}
-              className={`w-full py-1.5 px-2 text-[11px] sm:text-[12px] font-semibold rounded-[6px] transition-colors text-center cursor-pointer flex items-center justify-center gap-1 min-h-[30px] sm:min-h-[34px] ${
+              className={`w-full py-1.5 px-2 text-[11px] sm:text-[12px] font-semibold rounded-full transition-colors text-center cursor-pointer flex items-center justify-center gap-1 min-h-[30px] sm:min-h-[34px] ${
                 outlinedButton
-                  ? 'border border-[#141414] text-[#141414] hover:bg-[#141414] hover:text-white bg-transparent'
+                  ? 'border-[1.5px] border-[#141414] text-[#141414] bg-white hover:bg-[#141414] hover:text-white active:scale-[0.98]'
                   : 'bg-[#141414] hover:bg-[#2A2A2A] text-white'
               }`}
             >

@@ -494,12 +494,12 @@ export function CompleteYourPurchaseSheet() {
                           <button
                             type="button"
                             onClick={() => handleQuickAdd(rec)}
-                            className={`min-h-[32px] px-3 py-1 text-[11px] font-semibold rounded-[6px] shrink-0 transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                            className={`min-h-[32px] px-3.5 py-1 text-[11px] font-semibold rounded-full shrink-0 transition-all flex items-center justify-center gap-1 cursor-pointer ${
                               isAdded
-                                ? 'bg-[#16A34A] text-white border border-[#16A34A]'
+                                ? 'bg-[#16A34A] text-white border-[1.5px] border-[#16A34A]'
                                 : isDirectAdd
-                                ? 'border border-[#141414] text-[#141414] hover:bg-[#141414] hover:text-white active:scale-95'
-                                : 'border border-[#E5E5E3] bg-[#F4F3F0] text-[#141414] hover:border-[#141414]'
+                                ? 'border-[1.5px] border-[#141414] bg-white text-[#141414] hover:bg-[#141414] hover:text-white active:scale-95'
+                                : 'border-[1.5px] border-[#141414] bg-white text-[#141414] hover:bg-[#141414] hover:text-white'
                             }`}
                             aria-label={`${buttonText} ${rec.name}`}
                           >
