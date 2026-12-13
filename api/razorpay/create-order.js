@@ -77,8 +77,8 @@ export function createOrderHandler({
       if (cleanPhone.length < 10 || cleanPhone.length > 15) {
         return res.status(400).json({ error: 'Valid 10-digit customer phone number is required.' });
       }
-      if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
-        return res.status(400).json({ error: 'Invalid customer email format.' });
+      if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Valid customer email address is required.' });
       }
       if (!cleanAddress || !cleanCity || !PINCODE_REGEX.test(cleanPincode)) {
         return res.status(400).json({ error: 'Complete delivery address, city, and 6-digit pincode are required.' });

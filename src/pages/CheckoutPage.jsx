@@ -129,7 +129,10 @@ export function CheckoutPage() {
       errs.phone = 'Valid 10-digit mobile number required';
     }
 
-    if (fields.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.trim())) {
+    const trimmedEmail = fields.email.trim();
+    if (!trimmedEmail) {
+      errs.email = 'Email address is required';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       errs.email = 'Valid email address required';
     }
 
@@ -696,13 +699,14 @@ export function CheckoutPage() {
 
                 <div>
                   <label htmlFor="email" className="block text-[13px] font-medium text-[#141414] mb-1">
-                    Email address (optional)
+                    Email address <span className="text-[#B0521F]">*</span>
                   </label>
                   <input
                     id="email"
                     name="email"
                     type="email"
                     inputMode="email"
+                    required
                     placeholder="you@example.com"
                     value={fields.email}
                     onChange={handleChange}
