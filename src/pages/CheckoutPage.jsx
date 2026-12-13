@@ -19,7 +19,7 @@ const LOCAL_STORAGE_USER_KEY = 'wrapstore_checkout_user_v2';
 
 export function CheckoutPage() {
   const { products } = useProductsContext();
-  const { clearCart, appliedCoupon } = useCart();
+  const { clearCart, appliedCoupon, setAppliedCoupon, removeCoupon } = useCart();
   const { items, subtotal } = useHydratedCart(products);
   const navigate = useNavigate();
   const formRef = useRef(null);
@@ -153,9 +153,68 @@ export function CheckoutPage() {
     return errs;
   };
 
+  const [couponNotice, setCouponNotice] = useState('');
+
   const currentShippingFee = items.length === 0 ? 0 : getShippingFee(fields.state);
   const currentCourier = getCourierPartner(fields.state);
-  const checkoutTotal = subtotal + currentShippingFee;
+
+  // Re-validate applied coupon against server whenever cart items or delivery state change
+  useEffect(() => {
+    let active = true;
+    const code = appliedCoupon?.code;
+    if (!code || items.length === 0) return;
+
+    fetch('/api/coupons/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code,
+        items: items.map((it) => ({
+          productId: it.productId,
+          quantity: it.quantity,
+          is_combo: Boolean(it.product?.is_combo || it.is_combo),
+          selected_model: it.selected_model,
+          selected_color: it.selected_color,
+        })),
+        state: fields.state,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active) return;
+        if (!data.valid) {
+          removeCoupon();
+          setCouponNotice(data.error || `Coupon ${code} is no longer valid and was removed.`);
+          return;
+        }
+        setCouponNotice('');
+        setAppliedCoupon({
+          id: data.coupon.id,
+          code: data.coupon.code,
+          discount_type: data.coupon.discount_type,
+          discount_value: data.coupon.discount_value,
+          discountAmount: data.discountAmount,
+          shippingFee: data.shippingFee,
+          grandTotal: data.grandTotal,
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [appliedCoupon?.code, items, fields.state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isFreeShippingCoupon = appliedCoupon?.discount_type === 'free_shipping';
+  const effectiveShippingFee = isFreeShippingCoupon ? 0 : currentShippingFee;
+  const couponDiscountAmount =
+    appliedCoupon?.code && !isFreeShippingCoupon
+      ? Math.max(0, Number(appliedCoupon.discountAmount || 0))
+      : 0;
+  const checkoutTotal = Math.max(
+    0,
+    Math.round((subtotal - couponDiscountAmount + effectiveShippingFee) * 100) / 100
+  );
 
   // Calculate total savings (MRP minus selling price)
   const totalSavings = useMemo(() => {
@@ -538,8 +597,19 @@ export function CheckoutPage() {
                 )}
                 <div className="flex justify-between text-[#6B6B6B]">
                   <span>Shipping ({fields.state})</span>
-                  <span className="text-[#141414] font-semibold tabular-nums">{formatINR(currentShippingFee)}</span>
+                  <span className="text-[#141414] font-semibold tabular-nums">{formatINR(effectiveShippingFee)}</span>
                 </div>
+                {appliedCoupon?.code && (
+                  <div className="flex justify-between text-emerald-700 font-medium">
+                    <span>Coupon ({appliedCoupon.code})</span>
+                    <span className="font-semibold tabular-nums">
+                      {isFreeShippingCoupon ? 'Free Shipping' : `-${formatINR(couponDiscountAmount)}`}
+                    </span>
+                  </div>
+                )}
+                {couponNotice && (
+                  <p className="text-[11px] text-amber-700 font-medium">{couponNotice}</p>
+                )}
                 <div className="flex justify-between font-semibold pt-2 border-t border-[#E5E5E3] text-[#141414] text-[15px]">
                   <span>Total</span>
                   <span className="text-[#B0521F] tabular-nums">{formatINR(checkoutTotal)}</span>
@@ -958,9 +1028,22 @@ export function CheckoutPage() {
                     </span>
                   </div>
                   <span className="text-[#141414] font-semibold tabular-nums">
-                    {formatINR(currentShippingFee)}
+                    {formatINR(effectiveShippingFee)}
                   </span>
                 </div>
+
+                {appliedCoupon?.code && (
+                  <div className="flex justify-between text-emerald-700 font-medium">
+                    <span>Coupon ({appliedCoupon.code})</span>
+                    <span className="font-semibold tabular-nums">
+                      {isFreeShippingCoupon ? 'Free Shipping' : `-${formatINR(couponDiscountAmount)}`}
+                    </span>
+                  </div>
+                )}
+
+                {couponNotice && (
+                  <p className="text-[12px] text-amber-700 font-medium">{couponNotice}</p>
+                )}
 
                 <div className="pt-3 border-t border-[#E5E5E3] space-y-1">
                   <div className="flex justify-between text-[16px] font-semibold text-[#141414]">
