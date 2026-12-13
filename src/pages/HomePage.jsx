@@ -14,7 +14,7 @@ import { useProductsContext } from '../context/ProductsContext';
 import { deriveFilterOptions, PRICE_RANGES } from '../lib/useProducts';
 import { fetchBestSellersMap } from '../lib/productRowAdapter';
 import { selectDealOfTheDay } from '../lib/dealFeaturedAdapter';
-import { fetchPinnedDealId, DEAL_UPDATED_EVENT } from '../lib/storefrontDeal';
+import { watchPinnedDealId } from '../lib/storefrontDeal';
 import { DealOfTheDaySection } from '../components/home/DealOfTheDaySection';
 import { setPageMeta } from '../lib/seo';
 import { isComboEligible } from '../lib/models';
@@ -53,17 +53,9 @@ export function HomePage() {
   // Deal of the day: admin pin from storefront_deal, else daily rotation
   // undefined = still loading, so the banner doesn't flash a different product first
   const [pinnedDealId, setPinnedDealId] = useState(undefined);
+  // Re-checked on focus and every 30s so a new pin shows without a reload
   useEffect(() => {
-    let active = true;
-    fetchPinnedDealId().then((id) => {
-      if (active) setPinnedDealId(id);
-    });
-    const onUpdated = (e) => setPinnedDealId(e.detail || null);
-    window.addEventListener(DEAL_UPDATED_EVENT, onUpdated);
-    return () => {
-      active = false;
-      window.removeEventListener(DEAL_UPDATED_EVENT, onUpdated);
-    };
+    return watchPinnedDealId(setPinnedDealId);
   }, []);
 
   const dealData = useMemo(() => {
