@@ -46,49 +46,108 @@ async function renderFramedPhoto(photo, frame, zoom, offset) {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   Camera cut-out drawn over the preview, per model family
+   Camera cut-out, drawn as SVG so lenses, rings and glass read as real hardware
    ───────────────────────────────────────────────────────────────────────────── */
-function Lens({ className = '' }) {
+function LensDefs({ id }) {
   return (
-    <span
-      className={`absolute rounded-full bg-[#2B2B2B] ring-[3px] ring-[#8F8F8F] shadow-[inset_0_0_0_3px_#1A1A1A] ${className}`}
-      aria-hidden="true"
-    >
-      <span className="absolute inset-[30%] rounded-full bg-[#3E4A5A] opacity-80" />
-    </span>
+    <defs>
+      <linearGradient id={`${id}-ring`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#F4F4F5" />
+        <stop offset="0.35" stopColor="#B9BABD" />
+        <stop offset="0.6" stopColor="#E6E6E8" />
+        <stop offset="1" stopColor="#8D8E92" />
+      </linearGradient>
+      <radialGradient id={`${id}-glass`} cx="0.42" cy="0.38" r="0.7">
+        <stop offset="0" stopColor="#3B4566" />
+        <stop offset="0.45" stopColor="#151A2B" />
+        <stop offset="1" stopColor="#05060A" />
+      </radialGradient>
+      <radialGradient id={`${id}-core`} cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stopColor="#1B2440" />
+        <stop offset="0.7" stopColor="#0A0D18" />
+        <stop offset="1" stopColor="#26304F" />
+      </radialGradient>
+      <radialGradient id={`${id}-flash`} cx="0.4" cy="0.35" r="0.7">
+        <stop offset="0" stopColor="#FFFDF2" />
+        <stop offset="0.6" stopColor="#E9E3CC" />
+        <stop offset="1" stopColor="#B9B39E" />
+      </radialGradient>
+      <linearGradient id={`${id}-island`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#E3E3E5" />
+        <stop offset="0.5" stopColor="#C9C9CC" />
+        <stop offset="1" stopColor="#ADADB1" />
+      </linearGradient>
+      <linearGradient id={`${id}-lip`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#FFFFFF" />
+        <stop offset="0.5" stopColor="#C2C3C6" />
+        <stop offset="1" stopColor="#7E7F84" />
+      </linearGradient>
+    </defs>
   );
 }
 
-function CameraCutout({ layout, muted }) {
-  const tone = muted ? 'bg-[#A9A7A2]/70' : 'bg-[#9C9A95]/90';
-  if (layout === 'samsung' || layout === 'samsung-ultra') {
-    const lenses = layout === 'samsung-ultra' ? 4 : 3;
-    return (
-      <div className="absolute top-[5%] left-[8%] flex flex-col gap-[6px]" aria-hidden="true">
-        {Array.from({ length: lenses }).map((_, i) => (
-          <span key={i} className="relative block w-[34px] h-[34px] rounded-full bg-[#2B2B2B] ring-[3px] ring-[#8F8F8F]">
-            <span className="absolute inset-[30%] rounded-full bg-[#3E4A5A] opacity-80" />
-          </span>
-        ))}
-      </div>
-    );
-  }
-  if (layout === 'iphone-dual') {
-    return (
-      <div className={`absolute top-[4%] left-[7%] w-[38%] aspect-square rounded-[28%] ${tone} shadow-[0_1px_2px_rgba(0,0,0,0.15)]`} aria-hidden="true">
-        <Lens className="w-[42%] h-[42%] top-[8%] left-[8%]" />
-        <Lens className="w-[42%] h-[42%] bottom-[8%] right-[8%]" />
-        <span className="absolute w-[12%] h-[12%] rounded-full bg-[#F2F2F2] top-[18%] right-[18%]" />
-      </div>
-    );
-  }
+function SvgLens({ id, cx, cy, r }) {
   return (
-    <div className={`absolute top-[4%] left-[7%] w-[50%] aspect-square rounded-[26%] ${tone} shadow-[0_1px_2px_rgba(0,0,0,0.15)]`} aria-hidden="true">
-      <Lens className="w-[38%] h-[38%] top-[7%] left-[7%]" />
-      <Lens className="w-[38%] h-[38%] bottom-[7%] left-[7%]" />
-      <Lens className="w-[38%] h-[38%] top-[31%] right-[7%]" />
-      <span className="absolute w-[11%] h-[11%] rounded-full bg-[#F2F2F2] bottom-[12%] right-[22%]" />
-    </div>
+    <g>
+      <circle cx={cx} cy={cy + 0.8} r={r + 0.6} fill="rgba(0,0,0,0.28)" />
+      <circle cx={cx} cy={cy} r={r} fill={`url(#${id}-ring)`} />
+      <circle cx={cx} cy={cy} r={r * 0.86} fill="#141416" />
+      <circle cx={cx} cy={cy} r={r * 0.72} fill={`url(#${id}-glass)`} />
+      <circle cx={cx} cy={cy} r={r * 0.34} fill={`url(#${id}-core)`} />
+      <circle cx={cx} cy={cy} r={r * 0.5} fill="none" stroke="rgba(120,140,200,0.18)" strokeWidth="0.6" />
+      <ellipse cx={cx - r * 0.25} cy={cy - r * 0.3} rx={r * 0.22} ry={r * 0.13} fill="rgba(255,255,255,0.55)" transform={`rotate(-35 ${cx - r * 0.25} ${cy - r * 0.3})`} />
+      <circle cx={cx + r * 0.28} cy={cy + r * 0.25} r={r * 0.06} fill="rgba(170,120,255,0.55)" />
+    </g>
+  );
+}
+
+function CameraCutout({ layout }) {
+  const id = `cam-${layout}`;
+
+  if (layout === 'samsung' || layout === 'samsung-ultra') {
+    const lenses = layout === 'samsung-ultra' ? [14, 38, 62, 86] : [16, 44, 72];
+    return (
+      <svg viewBox="0 0 40 100" className="absolute top-[3.5%] left-[6%] w-[24%] pointer-events-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.25)]" aria-hidden="true">
+        <LensDefs id={id} />
+        {lenses.map((cy) => (
+          <SvgLens key={cy} id={id} cx={18} cy={cy} r={layout === 'samsung-ultra' ? 10.5 : 12} />
+        ))}
+        <circle cx={35} cy={lenses[0] + 2} r={3.2} fill={`url(#${id}-flash)`} />
+      </svg>
+    );
+  }
+
+  const isPro = layout === 'iphone-pro';
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      className={`absolute top-[3.2%] left-[5.5%] ${isPro ? 'w-[50%]' : 'w-[42%]'} pointer-events-none drop-shadow-[0_2px_3px_rgba(0,0,0,0.25)]`}
+      aria-hidden="true"
+    >
+      <LensDefs id={id} />
+      {/* Raised case lip around the cut-out */}
+      <rect x="1" y="1" width="98" height="98" rx="25" fill={`url(#${id}-lip)`} />
+      {/* Phone's own camera plateau showing through */}
+      <rect x="3.5" y="3.5" width="93" height="93" rx="22.5" fill={`url(#${id}-island)`} />
+      <rect x="3.5" y="3.5" width="93" height="93" rx="22.5" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="0.8" />
+      {isPro ? (
+        <>
+          <SvgLens id={id} cx={29} cy={29} r={20} />
+          <SvgLens id={id} cx={29} cy={71} r={20} />
+          <SvgLens id={id} cx={71} cy={50} r={20} />
+          <circle cx={72} cy={19} r={6.2} fill={`url(#${id}-flash)`} stroke="#9C9A92" strokeWidth="0.6" />
+          <circle cx={72} cy={81} r={5.2} fill="#1A1B1F" stroke="#8E8F93" strokeWidth="0.8" />
+          <circle cx={88} cy={50} r={1.6} fill="#55565B" />
+        </>
+      ) : (
+        <>
+          <SvgLens id={id} cx={30} cy={30} r={21} />
+          <SvgLens id={id} cx={70} cy={70} r={21} />
+          <circle cx={73} cy={26} r={6.5} fill={`url(#${id}-flash)`} stroke="#9C9A92" strokeWidth="0.6" />
+          <circle cx={27} cy={77} r={1.8} fill="#55565B" />
+        </>
+      )}
+    </svg>
   );
 }
 
@@ -153,22 +212,17 @@ function CasePreview({ model, photoUrl, zoom, offset, onOffsetChange, onFrameSiz
 
   return (
     <div className="relative w-[230px] sm:w-[260px] aspect-[71.5/146.7]">
-      {/* Outer shell: the photo wraps over the sides, so the rim shows a darker slice of it */}
+      {/* Side buttons */}
+      <span className="absolute -left-[3px] top-[18%] w-[4px] h-[5%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
+      <span className="absolute -left-[3px] top-[26%] w-[4px] h-[9%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
+      <span className="absolute -left-[3px] top-[37%] w-[4px] h-[9%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
+      <span className="absolute -right-[3px] top-[28%] w-[4px] h-[13%] rounded-r-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
+
+      {/* Metal frame of the case */}
       <div
-        className={`absolute inset-0 ${radius} overflow-hidden shadow-[0_18px_40px_-18px_rgba(20,20,20,0.35)] ${
-          photoUrl ? 'bg-[#2A2A2A]' : 'bg-[#D9D6CF]'
-        }`}
+        className={`absolute inset-0 ${radius} shadow-[0_30px_50px_-22px_rgba(20,20,20,0.45),0_6px_14px_-6px_rgba(20,20,20,0.25)] bg-[linear-gradient(100deg,#8E8F93_0%,#E9E9EB_6%,#B5B6BA_14%,#F2F2F4_45%,#C6C7CA_78%,#EDEDEF_92%,#86878B_100%)]`}
       >
-        {photoUrl && (
-          <img
-            src={photoUrl}
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover brightness-[0.72] saturate-[0.9]"
-            style={photoStyle}
-            draggable={false}
-          />
-        )}
+        <div className={`absolute inset-[2px] ${radius} shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),inset_0_-1px_2px_rgba(0,0,0,0.25)]`} />
       </div>
 
       {/* Back face */}
@@ -178,7 +232,7 @@ function CasePreview({ model, photoUrl, zoom, offset, onOffsetChange, onFrameSiz
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        className={`absolute inset-[7px] ${isSamsung ? 'rounded-[28px]' : 'rounded-[40px]'} overflow-hidden touch-none ${
+        className={`absolute inset-[9px] ${isSamsung ? 'rounded-[26px]' : 'rounded-[38px]'} overflow-hidden touch-none shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)] ${
           photoUrl ? (zoom > 1 ? 'cursor-grab active:cursor-grabbing' : '') : 'bg-[#E7E4DD]'
         }`}
       >
@@ -197,7 +251,7 @@ function CasePreview({ model, photoUrl, zoom, offset, onOffsetChange, onFrameSiz
         {/* Gloss */}
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.28)_0%,rgba(255,255,255,0)_38%,rgba(255,255,255,0)_70%,rgba(255,255,255,0.10)_100%)]" />
 
-        <CameraCutout layout={layout} muted={!model} />
+        <CameraCutout layout={layout} />
 
         {!photoUrl && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 text-center pointer-events-none">
