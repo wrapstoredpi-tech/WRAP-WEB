@@ -63,6 +63,7 @@ export function CouponOffersBox({ items = [], state = 'Tamil Nadu' }) {
               is_combo: Boolean(it.product?.is_combo || it.is_combo),
               selected_model: it.selected_model,
               selected_color: it.selected_color,
+              custom_image_path: it.custom_image_path || null,
             })),
             state,
           }),

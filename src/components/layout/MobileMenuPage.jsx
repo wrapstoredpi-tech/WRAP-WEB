@@ -131,6 +131,19 @@ export function MobileMenuPage({
 
         {/* Top-Level Group Tiles on #F4F3F0 with 6px radius */}
         <div className="space-y-3">
+          {/* Customise: build your own case */}
+          <Link
+            to="/customise"
+            onClick={onClose}
+            className="w-full bg-[#141414] hover:bg-[#2A2A2A] rounded-[6px] h-[72px] px-4 flex items-center justify-between transition-colors cursor-pointer text-left"
+          >
+            <div className="space-y-0.5">
+              <span className="block font-semibold text-[17px] text-white font-sans">Customise</span>
+              <span className="block text-[13px] text-[#BDBDBD]">Your photo on a case for your phone</span>
+            </div>
+            <ChevronRight className="w-5 h-5 text-white" aria-hidden="true" />
+          </Link>
+
           {/* Tile 1: iPhone Cases */}
           <Link
             to="/cases?brand=Apple"

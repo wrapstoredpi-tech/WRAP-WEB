@@ -14,6 +14,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Share2,
+  Palette,
 } from 'lucide-react';
 import { Logo } from '../ui/Logo';
 import { MobileMenuPage } from './MobileMenuPage';
@@ -282,6 +283,7 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
   const isAccessoriesActive = location.search.toLowerCase().includes('category=accessories') || location.pathname === '/accessories';
   const isCombosActive = location.pathname === '/combos' || location.search.toLowerCase().includes('category=combos');
   const isStoreActive = location.pathname === '/contact';
+  const isCustomiseActive = location.pathname === '/customise';
 
   const isHome = location.pathname === '/';
   const headerRevealStyle = useIntroReveal(0);
@@ -709,6 +711,20 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
 
               {/* Right: Search icon + Account (Guest or first name) + Bag with accent badge */}
               <div className="flex items-center gap-3 xl:gap-4 shrink-0">
+                {/* Customise: build your own case */}
+                <Link
+                  to="/customise"
+                  aria-current={isCustomiseActive ? 'page' : undefined}
+                  className={`h-10 px-4 inline-flex items-center gap-2 rounded-full text-[14px] font-semibold transition-colors ${
+                    isCustomiseActive
+                      ? 'bg-[#141414] text-white'
+                      : 'border border-[#141414] text-[#141414] hover:bg-[#141414] hover:text-white'
+                  }`}
+                >
+                  <Palette className="w-4 h-4" aria-hidden="true" />
+                  Customise
+                </Link>
+
                 {/* Search Icon Button */}
                 <button
                   type="button"

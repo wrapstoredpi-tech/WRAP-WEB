@@ -320,7 +320,7 @@ export function CartPage() {
                         {/* Name & Total Line Price */}
                         <div className="flex items-start justify-between gap-3">
                           <Link
-                            to={`/product/${line.product.id}`}
+                            to={line.is_custom_case ? "/customise" : `/product/${line.product.id}`}
                             className="text-[15px] sm:text-[16px] font-semibold text-[#141414] hover:text-[#B0521F] transition-colors break-words flex-1 min-w-0 leading-snug"
                           >
                             {line.product.name}

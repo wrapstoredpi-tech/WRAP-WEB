@@ -480,6 +480,9 @@ export function AdminOrdersTab({
                             <div key={idx} className="text-[#141414] text-[12px] line-clamp-1">
                               <span>
                                 {it.quantity}x {it.name}
+                                {it.custom_image_path && (
+                                  <span className="ml-1 px-1.5 py-0.5 rounded-[4px] bg-[#F9EDE7] text-[#B0521F] text-[10px] font-semibold uppercase">Custom</span>
+                                )}
                               </span>
                               {it.selected_model && it.selected_model.toLowerCase() !== 'universal' && (
                                 <span className="text-[#6B6B6B] ml-1">({it.selected_model})</span>
@@ -753,6 +756,39 @@ export function AdminOrdersTab({
                           {formatINR(it.line_total ?? (it.price || 0) * (it.quantity || 1))}
                         </div>
                       </div>
+
+                      {it.custom_image_path && (
+                        <div className="flex items-center gap-3 pt-1">
+                          {it.custom_image_url ? (
+                            <a href={it.custom_image_url} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                              <img
+                                src={it.custom_image_url}
+                                alt="Customer photo to print"
+                                className="w-16 h-28 object-cover rounded-[6px] border border-[#E5E5E3] bg-[#FAFAF9]"
+                              />
+                            </a>
+                          ) : (
+                            <div className="w-16 h-28 rounded-[6px] border border-dashed border-[#E5E5E3] flex items-center justify-center text-[10px] text-[#6B6B6B] text-center px-1">
+                              Photo unavailable
+                            </div>
+                          )}
+                          <div className="text-[12px] text-[#6B6B6B] space-y-1">
+                            <div className="font-semibold text-[#141414]">Photo to print</div>
+                            <div>Already cropped to the case shape the customer saw.</div>
+                            {it.custom_image_url && (
+                              <a
+                                href={it.custom_image_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download
+                                className="inline-block text-[#B0521F] font-semibold hover:underline"
+                              >
+                                Open / download full size
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       {it.is_combo && Array.isArray(it.combo_components || it.components) &&
                         (it.combo_components || it.components).length > 0 && (

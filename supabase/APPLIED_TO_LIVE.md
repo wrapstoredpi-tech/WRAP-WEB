@@ -14,3 +14,4 @@ The repo SQL files were historically hand-run and do not all match live. This lo
 
 Rollback reference for the lockdown: `/mnt/project-files/audit/pre-lockdown-snapshot-2026-12-13.sql` (project files, not in git).
 | 2026-12-13 | storefront_deal_of_the_day_20261213 | 20261213_storefront_deal_of_the_day.sql | One-row `storefront_deal` table for the Deal of the Day pin (user approved). Public select, active-staff update only (column grant on product_id/updated_at/updated_by). Verified anon PATCH is refused. Seeded with Leather Ferrari Case, the product the admin had pinned in their browser. |
+| (pending) | custom_case_uploads_20261213 | 20261213_custom_case_uploads.sql | NOT YET APPLIED: waiting on user confirmation. Adds online_order_items.custom_image_path, private bucket custom-case-uploads (15 MB, jpeg/png, no anon/auth insert; uploads only via signed URLs from /api/custom-case/upload-url), staff-only read policy. |

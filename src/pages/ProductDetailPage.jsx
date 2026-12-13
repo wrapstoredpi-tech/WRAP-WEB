@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams, Navigate } from 'react-router-dom';
 import { useProductsContext } from '../context/ProductsContext';
 import { usePhoneContext } from '../context/PhoneContext';
 import { ImageGallery } from '../components/product/ImageGallery';
@@ -42,7 +42,7 @@ export function ProductDetailPage({ onAddToCart }) {
   const buyButtonRef = useRef(null);
   const modelSelectRef = useRef(null);
 
-  const { products, isLoading, error, refetch } = useProductsContext();
+  const { products, customCaseProduct, isLoading, error, refetch } = useProductsContext();
   const { savedPhone, selectPhone } = usePhoneContext();
 
   const product = products.find((p) => p.id === id || p.product_id === id);
@@ -596,6 +596,10 @@ export function ProductDetailPage({ onAddToCart }) {
       setTimeout(() => setToastMessage(''), 2500);
     }
   };
+
+  if (customCaseProduct && (customCaseProduct.id === id || customCaseProduct.product_id === id)) {
+    return <Navigate to="/customise" replace />;
+  }
 
   if (isLoading) {
     return (

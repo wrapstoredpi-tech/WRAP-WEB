@@ -1,5 +1,6 @@
 import { serverSupabase } from '../_lib/supabase.js';
 import { requireAdminUser, applyAdminCors } from '../_lib/adminAuth.js';
+import { signCustomImagePaths } from '../_lib/customCase.js';
 import {
   listAdminOrders,
   fetchAdminOrderById,
@@ -8,6 +9,25 @@ import {
   cancelOrderSafely,
   initiateOrderRefund,
 } from '../_lib/orderManagement.js';
+
+/** Adds a short-lived custom_image_url to custom case lines so staff can see and download the photo. */
+export async function attachCustomImageUrls(orders, db) {
+  const list = (Array.isArray(orders) ? orders : [orders]).filter(Boolean);
+  const paths = [];
+  for (const o of list) {
+    for (const it of o.items || []) {
+      if (it?.custom_image_path) paths.push(it.custom_image_path);
+    }
+  }
+  if (paths.length === 0) return orders;
+  const urls = await signCustomImagePaths(db, paths);
+  for (const o of list) {
+    for (const it of o.items || []) {
+      if (it?.custom_image_path) it.custom_image_url = urls[it.custom_image_path] || null;
+    }
+  }
+  return orders;
+}
 
 export function createAdminOrdersHandler({
   db = serverSupabase,
@@ -42,6 +62,7 @@ export function createAdminOrdersHandler({
           if (!single) {
             return res.status(404).json({ error: 'Order not found.' });
           }
+          await attachCustomImageUrls(single, db);
           return res.status(200).json({ success: true, order: single });
         }
 
@@ -55,6 +76,7 @@ export function createAdminOrdersHandler({
           },
           { db }
         );
+        await attachCustomImageUrls(orders, db);
         return res.status(200).json({ success: true, orders });
       }
 

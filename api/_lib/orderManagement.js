@@ -98,6 +98,7 @@ export function normalizeOrderItems(rawItems = []) {
       line_total: Number(it.line_total ?? unitPrice * qty),
       is_combo: Boolean(it.is_combo || it.product_type === 'combo'),
       combo_id: it.combo_id || null,
+      custom_image_path: it.custom_image_path || null,
       combo_components: components,
       components,
     };

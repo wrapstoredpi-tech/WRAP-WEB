@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import ProductsContext from './ProductsContext';
 import { isRealColor, getValidColors } from '../lib/colors';
 import { getShippingFee } from '../config/policies';
 
@@ -70,6 +71,26 @@ export function CartProvider({ children }) {
     const modelToSave = (rawModel && typeof rawModel === 'string' && rawModel.trim().toLowerCase() !== 'universal') ? rawModel.trim() : null;
     const rawColor = selectedColor || product.selected_color || null;
     const colorToSave = isRealColor(rawColor) ? rawColor : (getValidColors(product)[0] || null);
+
+    // Custom printed case: every photo is its own line, never merged with another
+    if (product.is_custom_case) {
+      const path = product.custom_image_path;
+      if (!path || !modelToSave) return false;
+      setCartItems((prevItems) => [
+        ...prevItems.filter((i) => i.custom_image_path !== path),
+        {
+          id: `${product.id}_${path}`,
+          productId: product.id,
+          quantity: addQty,
+          selected_model: modelToSave,
+          selected_color: null,
+          added_price: product.selling_price,
+          custom_image_path: path,
+          custom_thumb: product.custom_thumb || null,
+        },
+      ]);
+      return true;
+    }
 
     setCartItems((prevItems) => {
       // Cart line key = productId + model + color
@@ -178,6 +199,8 @@ export function useCart() {
  */
 export function useHydratedCart(products = []) {
   const { cartItems } = useCart();
+  const productsCtx = useContext(ProductsContext);
+  const customCaseProduct = productsCtx?.customCaseProduct || null;
 
   const productMap = useMemo(() => {
     const map = {};
@@ -186,8 +209,9 @@ export function useHydratedCart(products = []) {
         map[p.id] = p;
       }
     }
+    if (customCaseProduct?.id) map[customCaseProduct.id] = customCaseProduct;
     return map;
-  }, [products]);
+  }, [products, customCaseProduct]);
 
   const items = useMemo(() => {
     return cartItems
@@ -329,6 +353,30 @@ export function useHydratedCart(products = []) {
         const isOutOfStock = product.stock_status === 'OUT_OF_STOCK' || availableStock === 0;
         const exceedsStock = item.quantity > availableStock;
         const stockWarning = isOutOfStock || exceedsStock;
+
+        if (item.custom_image_path) {
+          return {
+            id: item.id,
+            lineId: item.id,
+            productId: item.productId,
+            product: {
+              ...product,
+              image_url: item.custom_thumb || product.image_url,
+              images: item.custom_thumb ? [item.custom_thumb] : product.images,
+            },
+            quantity: item.quantity,
+            selected_model: resolvedModel,
+            selected_color: null,
+            custom_image_path: item.custom_image_path,
+            is_custom_case: true,
+            stockWarning,
+            isOutOfStock,
+            exceedsStock,
+            availableStock,
+            priceChanged,
+            is_combo: false,
+          };
+        }
 
         return {
           id: item.id || item.productId,
