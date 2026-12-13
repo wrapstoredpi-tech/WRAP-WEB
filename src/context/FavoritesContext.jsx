@@ -10,6 +10,24 @@ const STORAGE_KEY_PENDING = 'wrapstore_pending_favorite';
 const GUEST_FAVORITES_KEY = 'wrapstore_guest_favorites';
 const LEGACY_WISHLIST_KEY = 'wrapstore_wishlist_ids';
 
+// Upsert favourite rows, skipping ids whose product no longer exists.
+// One stale id (a deleted product) would otherwise fail the whole batch
+// on the product foreign key and stop every favourite from syncing.
+async function syncFavouriteRows(userId, productIds) {
+  if (!supabase || !userId || productIds.length === 0) return;
+  const { data: existing, error } = await supabase
+    .from('products')
+    .select('id')
+    .in('id', productIds);
+  if (error) throw error;
+  const rows = (existing || []).map((row) => ({ user_id: userId, product_id: row.id }));
+  if (rows.length === 0) return;
+  const { error: upsertError } = await supabase
+    .from('customer_favourites')
+    .upsert(rows, { onConflict: 'user_id,product_id' });
+  if (upsertError) throw upsertError;
+}
+
 export function FavoritesProvider({ children }) {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -175,13 +193,9 @@ export function FavoritesProvider({ children }) {
       // Sync to customer_favourites table if exists
       if (supabase && finalArray.length > 0) {
         try {
-          const rows = finalArray.map((pid) => ({
-            user_id: user.id,
-            product_id: pid,
-          }));
-          await supabase.from('customer_favourites').upsert(rows, { onConflict: 'user_id,product_id' });
+          await syncFavouriteRows(user.id, finalArray);
         } catch (err) {
-          // Table may not be created yet, non-fatal
+          console.warn('Could not sync favourites to customer_favourites:', err);
         }
       }
     }
@@ -225,13 +239,9 @@ export function FavoritesProvider({ children }) {
         }
 
         try {
-          const rows = arrayVal.map((pid) => ({
-            user_id: user.id,
-            product_id: pid,
-          }));
-          await supabase.from('customer_favourites').upsert(rows, { onConflict: 'user_id,product_id' });
+          await syncFavouriteRows(user.id, arrayVal);
         } catch (e) {
-          // Non-fatal if table does not exist
+          console.warn('Could not sync favourites to customer_favourites:', e);
         }
       }
     },
