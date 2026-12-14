@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { deal as dealConfig } from '../../config/deal';
 import { formatINR } from '../../lib/currency';
 import { bannerText } from './bannerText';
@@ -16,22 +17,18 @@ function firstSentences(text, max = 160) {
 }
 
 /**
- * Full-width "Deal of the day" banner.
+ * One "Deal of the day" banner.
  * Photo fills the right side, a soft grey wash with a light beam sits on the left,
  * copy and a white pill button sit bottom-left (mobile: photo on top, copy over a dark fade).
  */
-export function DealOfTheDaySection({ dealData }) {
-  if (!dealData || !dealData.product) return null;
-
+function DealBanner({ dealData, titleId, useConfigImage }) {
   const { product, sellingPrice, mrp, percentOff, savings } = dealData;
   const availableStock = Number(product.available_stock ?? product.current_stock ?? 0);
-  const photoSrc = dealConfig.image || product.image_url || product.primary_image;
+  const photoSrc = (useConfigImage && dealConfig.image) || product.image_url || product.primary_image;
   const productUrl = `/product/${product.id}`;
   const line = dealConfig.shortLine || firstSentences(product.description) || FALLBACK_LINE;
 
   return (
-    <section aria-labelledby="deal-of-the-day-title" className="w-full bg-[#FAFAF9] py-8 sm:py-10 lg:py-12">
-      <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8">
         <div className="relative w-full overflow-hidden rounded-[8px] bg-[#282827] lg:bg-[#4A4A48] min-h-[560px] sm:min-h-[520px] lg:min-h-[480px] isolate">
           {/* Product photo: right side on desktop, top on mobile */}
           <Link
@@ -99,7 +96,7 @@ export function DealOfTheDaySection({ dealData }) {
             </p>
 
             <h2
-              id="deal-of-the-day-title"
+              id={titleId}
               className={`mt-2 ${bannerText.title}`}
             >
               <Link to={productUrl} className="hover:text-white/90 transition-colors">
@@ -131,6 +128,126 @@ export function DealOfTheDaySection({ dealData }) {
               {dealConfig.buttonText || 'Shop now'}
             </Link>
           </div>
+        </div>
+  );
+}
+
+const AUTOPLAY_MS = 6000;
+
+/**
+ * "Deal of the day" section. One deal shows as a single banner; several pinned
+ * deals show as a swipeable row with arrows, dots and a gentle auto-advance.
+ */
+export function DealOfTheDaySection({ deals = [] }) {
+  const list = Array.isArray(deals) ? deals.filter((d) => d && d.product) : [];
+  const trackRef = useRef(null);
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const count = list.length;
+
+  const goTo = useCallback(
+    (index) => {
+      const el = trackRef.current;
+      if (!el || count === 0) return;
+      const next = ((index % count) + count) % count;
+      el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
+    },
+    [count]
+  );
+
+  const onScroll = () => {
+    const el = trackRef.current;
+    if (!el || !el.clientWidth) return;
+    setActive(Math.round(el.scrollLeft / el.clientWidth));
+  };
+
+  useEffect(() => {
+    if (count < 2 || paused) return undefined;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return undefined;
+    }
+    const timer = setInterval(() => goTo(active + 1), AUTOPLAY_MS);
+    return () => clearInterval(timer);
+  }, [count, paused, active, goTo]);
+
+  if (count === 0) return null;
+
+  if (count === 1) {
+    return (
+      <section aria-labelledby="deal-of-the-day-title" className="w-full bg-[#FAFAF9] py-8 sm:py-10 lg:py-12">
+        <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8">
+          <DealBanner dealData={list[0]} titleId="deal-of-the-day-title" useConfigImage />
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Deals of the day"
+      aria-roledescription="carousel"
+      className="w-full bg-[#FAFAF9] py-8 sm:py-10 lg:py-12"
+    >
+      <div
+        className="relative w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onTouchStart={() => setPaused(true)}
+        onFocus={() => setPaused(true)}
+        onBlur={() => setPaused(false)}
+      >
+        <div
+          ref={trackRef}
+          onScroll={onScroll}
+          className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar scroll-smooth rounded-[8px]"
+        >
+          {list.map((d, i) => (
+            <div
+              key={d.product.id}
+              className="w-full shrink-0 snap-center"
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`Deal ${i + 1} of ${count}`}
+            >
+              <DealBanner dealData={d} titleId={`deal-of-the-day-title-${i}`} />
+            </div>
+          ))}
+        </div>
+
+        {/* Arrows (desktop), bottom-right of the banner */}
+        <div className="hidden lg:flex absolute right-14 bottom-[64px] gap-2">
+          <button
+            type="button"
+            onClick={() => goTo(active - 1)}
+            aria-label="Previous deal"
+            className="w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#141414] flex items-center justify-center shadow-md cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => goTo(active + 1)}
+            aria-label="Next deal"
+            className="w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#141414] flex items-center justify-center shadow-md cursor-pointer"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Dots */}
+        <div className="mt-4 flex items-center justify-center gap-2">
+          {list.map((d, i) => (
+            <button
+              key={d.product.id}
+              type="button"
+              onClick={() => goTo(i)}
+              aria-label={`Show deal ${i + 1}`}
+              aria-current={i === active ? 'true' : undefined}
+              className={`h-2 rounded-full transition-all cursor-pointer ${
+                i === active ? 'w-6 bg-[#141414]' : 'w-2 bg-[#141414]/25 hover:bg-[#141414]/50'
+              }`}
+            />
+          ))}
         </div>
       </div>
     </section>
