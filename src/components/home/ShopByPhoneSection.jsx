@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { usePhoneContext } from '../../context/PhoneContext';
@@ -26,6 +26,17 @@ export function ShopByPhoneSection() {
 
   const [activeBrand, setActiveBrand] = useState(initialBrand);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  // Scroll progress bar: thumb width = visible share, left = scroll position
+  const [progress, setProgress] = useState({ width: 100, left: 0 });
+
+  const updateProgress = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    const width = el.scrollWidth > 0 ? Math.max(12, (el.clientWidth / el.scrollWidth) * 100) : 100;
+    const left = max > 0 ? (el.scrollLeft / max) * (100 - width) : 0;
+    setProgress({ width, left });
+  }, []);
 
   // Apple Models: Start with requested primary models, then merge any other live models from DB
   const appleModels = useMemo(() => {
@@ -68,6 +79,12 @@ export function ShopByPhoneSection() {
 
   const activeModels = activeBrand === 'Samsung' ? samsungModels : appleModels;
   const hasSamsungModels = samsungModels.length > 0;
+
+  useEffect(() => {
+    updateProgress();
+    window.addEventListener('resize', updateProgress);
+    return () => window.removeEventListener('resize', updateProgress);
+  }, [updateProgress, activeModels.length]);
 
   // Handle smooth category switching
   const handleBrandChange = (brand) => {
@@ -193,6 +210,7 @@ export function ShopByPhoneSection() {
         {/* Horizontal Scroll-Snap Row of Realistic Phone Cards */}
         <div
           ref={scrollContainerRef}
+          onScroll={updateProgress}
           className={`flex items-start gap-3.5 sm:gap-4 overflow-x-auto scroll-smooth pb-4 pt-1.5 no-scrollbar transition-opacity duration-200 ease-out ${
             isTransitioning ? 'opacity-40' : 'opacity-100'
           }`}
@@ -279,6 +297,19 @@ export function ShopByPhoneSection() {
             </span>
           </div>
         </div>
+
+        {/* Scroll progress bar */}
+        {progress.width < 100 && (
+          <div
+            aria-hidden="true"
+            className="relative mx-auto mt-3 sm:mt-4 h-[3px] w-full max-w-[280px] sm:max-w-[420px] rounded-full bg-[#E7E5E0] overflow-hidden"
+          >
+            <div
+              className="absolute top-0 h-full rounded-full bg-[#141414] transition-[left] duration-150 ease-out"
+              style={{ width: `${progress.width}%`, left: `${progress.left}%` }}
+            />
+          </div>
+        )}
       </div>
     </section>
   );
