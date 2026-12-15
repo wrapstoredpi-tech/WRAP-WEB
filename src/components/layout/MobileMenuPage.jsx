@@ -290,13 +290,6 @@ export function MobileMenuPage({
         {/* Plain Links Below */}
         <div className="pt-6 border-t border-[#E5E5E3] space-y-3">
           <Link
-            to="/contact"
-            onClick={onClose}
-            className="block text-[15px] font-medium text-[#141414] hover:text-[#B0521F] py-1 transition-colors"
-          >
-            Visit store
-          </Link>
-          <Link
             to="/track-order"
             onClick={onClose}
             className="block text-[15px] font-medium text-[#141414] hover:text-[#B0521F] py-1 transition-colors"

@@ -282,7 +282,6 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
   const isSamsungActive = location.pathname.startsWith('/cases/samsung') || (location.pathname === '/cases' && location.search.toLowerCase().includes('samsung'));
   const isAccessoriesActive = location.search.toLowerCase().includes('category=accessories') || location.pathname === '/accessories';
   const isCombosActive = location.pathname === '/combos' || location.search.toLowerCase().includes('category=combos');
-  const isStoreActive = location.pathname === '/contact';
   const isCustomiseActive = location.pathname === '/customise';
 
   const isHome = location.pathname === '/';
@@ -694,19 +693,6 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
                   </div>
                 )}
 
-                {/* Visit store */}
-                <div className="relative h-full flex items-center">
-                  <Link
-                    to="/contact"
-                    className={`h-full flex items-center text-[14px] font-medium tracking-tight transition-colors cursor-pointer relative py-2 ${
-                      isStoreActive
-                        ? 'text-[#141414] font-semibold after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#B0521F]'
-                        : 'text-[#141414] hover:text-[#B0521F]'
-                    }`}
-                  >
-                    Visit store
-                  </Link>
-                </div>
               </nav>
 
               {/* Right: Search icon + Account (Guest or first name) + Bag with accent badge */}
