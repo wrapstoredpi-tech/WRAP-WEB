@@ -97,6 +97,7 @@ export function ProductInfoPanel({
   colorAvailabilityMap = {},
   collectionVariants = [],
   onVariantChange,
+  isVariantLoading = false,
 }) {
   const navigate = useNavigate();
   const { products } = useProductsContext();
@@ -417,6 +418,11 @@ export function ProductInfoPanel({
                       className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
                       loading="lazy"
                     />
+                    {isCurrent && isVariantLoading && (
+                      <span className="absolute inset-0 bg-white/60 flex items-center justify-center">
+                        <span className="w-5 h-5 rounded-full border-2 border-[#E5E5E3] border-t-[#B0521F] animate-spin" />
+                      </span>
+                    )}
                     {isVariantOutOfStock && (
                       <span className="absolute inset-0 bg-white/70 flex items-center justify-center text-[10px] font-semibold text-[#B0521F]">
                         Sold out

@@ -56,6 +56,9 @@ export function ProductDetailPage({ onAddToCart }) {
 
   const currentProduct = activeProduct || product;
 
+  // True while the gallery waits for a newly picked variant's image
+  const [isVariantLoading, setIsVariantLoading] = useState(false);
+
   // Sibling / collection products representing model and color variations of this product design
   const relatedProducts = useMemo(() => {
     if (!currentProduct || !products?.length) return [];
@@ -738,6 +741,7 @@ export function ProductDetailPage({ onAddToCart }) {
             images={currentProduct.images}
             product={currentProduct}
             onShare={handleShare}
+            onLoadingChange={setIsVariantLoading}
           />
         </div>
 
@@ -764,6 +768,7 @@ export function ProductDetailPage({ onAddToCart }) {
             colorAvailabilityMap={colorAvailabilityMap}
             collectionVariants={collectionVariants}
             onVariantChange={handleVariantChange}
+            isVariantLoading={isVariantLoading}
           />
         </div>
 

@@ -138,6 +138,26 @@
     transform-origin: left center;
   }
 
+  /* Light sweep over the product image while a new variant loads */
+  @keyframes variantShimmer {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  .variant-shimmer {
+    background: linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0) 20%,
+      rgba(255, 255, 255, 0.6) 50%,
+      rgba(255, 255, 255, 0) 80%
+    );
+    animation: variantShimmer 1.1s ease-in-out infinite;
+  }
+
   /* Hero bottom-left scrim gradient: max opacity 0.6, transparent by 60% of width */
   .hero-scrim {
     background: linear-gradient(
