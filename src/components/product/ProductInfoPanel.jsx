@@ -711,12 +711,12 @@ export function ProductInfoPanel({
 
       {/* 7. Accordions: Product details, Compatible models, Delivery and returns.
           Right under the stock line on mobile (Add to Bag is the sticky bar there),
-          under Add to Bag on desktop, and always before Complete your setup. */}
+          under Add to Bag on desktop, and always before Add Accessories. */}
       <div className="pt-2">
         <ProductAccordions product={product} />
       </div>
 
-      {/* 8. "Complete your setup": up to 4 compact rows of screen protection for chosen model,
+      {/* 8. "Add Accessories": carousel of up to 8 cards of screen protection for chosen model,
           then universal accessories, then combos with this product */}
       <CompleteYourSetup
         currentProduct={product}

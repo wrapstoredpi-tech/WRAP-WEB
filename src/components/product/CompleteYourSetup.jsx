@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Check, ArrowRight } from 'lucide-react';
 import { useProductsContext } from '../../context/ProductsContext';
@@ -11,7 +11,7 @@ import { combosOrderable } from '../../config/store';
 /**
  * CompleteYourSetup Component
  *
- * Displays up to 4 compact rows under price/details of compatible accessories or combos from `products`
+ * "Add Accessories": a swipeable one-card carousel (up to 8 cards, dots below) of compatible accessories or combos from `products`
  * that fit the chosen model.
  *
  * Quick-add rules (Amendment 2):
@@ -31,6 +31,8 @@ export function CompleteYourSetup({ currentProduct, selectedModel }) {
   const { savedPhone } = usePhoneContext();
 
   const [addedMap, setAddedMap] = useState({});
+  const [activeIndex, setActiveIndex] = useState(0);
+  const trackRef = useRef(null);
 
   // Determine active target model
   const effectiveModel = selectedModel || savedPhone?.model || null;
@@ -141,10 +143,13 @@ export function CompleteYourSetup({ currentProduct, selectedModel }) {
       return (Number(a.selling_price) || 0) - (Number(b.selling_price) || 0);
     });
 
-    return grouped.slice(0, 4);
+    return grouped.slice(0, 8);
   }, [products, currentProduct, cartItems, effectiveModel]);
 
   if (!addOns || addOns.length === 0) return null;
+
+  // the list shrinks when an item lands in the bag, so keep the index in range
+  const current = Math.min(activeIndex, addOns.length - 1);
 
   const handleQuickAdd = (p) => {
     const isCombo = Boolean(p.is_combo || p.product_type === 'combo');
@@ -182,20 +187,51 @@ export function CompleteYourSetup({ currentProduct, selectedModel }) {
     navigate(`/product/${p.id}`);
   };
 
+  const subtitleFor = (p, isUniversal, isCombo, isDirectAdd) => {
+    if (isCombo && !combosOrderable) return 'Combo deal';
+    if (isUniversal) return 'Works with any phone';
+    if (isDirectAdd && effectiveModel) return `Fits ${effectiveModel}`;
+    return 'Select your phone model';
+  };
+
+  const blurbFor = (p) => {
+    const d = (p.description || '').replace(/\s+/g, ' ').trim();
+    if (!d || d.length < 20 || d.toLowerCase() === (p.name || '').trim().toLowerCase()) return '';
+    return d;
+  };
+
+  const goTo = (i) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const slide = track.children[i];
+    if (slide) track.scrollTo({ left: slide.offsetLeft - track.offsetLeft, behavior: 'smooth' });
+  };
+
+  const onScroll = () => {
+    const track = trackRef.current;
+    if (!track) return;
+    const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+    if (i !== activeIndex) setActiveIndex(i);
+  };
+
   return (
-    <div className="space-y-3.5 pt-5 mt-2 border-t border-[#E5E5E3]">
-      <div className="flex items-baseline justify-between gap-2">
+    <section className="pt-5 mt-2 border-t border-[#E5E5E3]" aria-label="Add accessories">
+      <div className="flex items-baseline justify-between gap-2 mb-3">
         <h3 className="text-[18px] sm:text-[20px] font-semibold text-[#141414] tracking-[-0.015em]">
-          Complete your setup
+          Add Accessories
         </h3>
-        {effectiveModel && (
-          <span className="text-[12px] text-[#6B6B6B]">
-            Fits {effectiveModel}
+        {addOns.length > 1 && (
+          <span className="text-[12px] text-[#6B6B6B] tabular-nums">
+            {current + 1} / {addOns.length}
           </span>
         )}
       </div>
 
-      <div className="border border-[#E5E5E3] rounded-[6px] bg-white divide-y divide-[#E5E5E3] overflow-hidden">
+      <div
+        ref={trackRef}
+        onScroll={onScroll}
+        className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {addOns.map((p) => {
           const compModels = Array.isArray(p.compatible_models) ? p.compatible_models : [];
           const isUniversal = compModels.length === 0;
@@ -214,6 +250,7 @@ export function CompleteYourSetup({ currentProduct, selectedModel }) {
           }
 
           const isAdded = Boolean(addedMap[p.id]);
+          const blurb = blurbFor(p);
 
           const thumb = isCombo
             ? getComboImage(p)
@@ -222,71 +259,108 @@ export function CompleteYourSetup({ currentProduct, selectedModel }) {
               '/subcategories/iphone.jpg';
 
           return (
-            <div
-              key={p.id}
-              className="p-3 flex items-center justify-between gap-3 hover:bg-[#FAFAF9] transition-colors"
-            >
-              {/* Thumbnail + Details */}
-              <div
-                onClick={() => !isDirectAdd && navigate(`/product/${p.id}`)}
-                className={`flex items-center gap-3 min-w-0 flex-1 ${!isDirectAdd ? 'cursor-pointer' : ''}`}
-              >
-                <div className="w-11 h-11 rounded-[6px] bg-[#F4F3F0] border border-[#E5E5E3] overflow-hidden shrink-0">
+            <div key={p.id} className="w-full shrink-0 snap-start">
+              <div className="flex gap-4 sm:gap-5 p-4 sm:p-5 bg-white border border-[#E5E5E3] rounded-[10px] h-full">
+                {/* Photo */}
+                <button
+                  type="button"
+                  onClick={() => navigate(`/product/${p.id}`)}
+                  className="w-[96px] h-[120px] sm:w-[120px] sm:h-[136px] shrink-0 rounded-[8px] bg-[#F4F3F0] overflow-hidden cursor-pointer"
+                  aria-label={`View ${p.name}`}
+                >
                   <img
                     src={thumb}
                     alt={p.name}
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />
-                </div>
+                </button>
 
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium text-[#141414] truncate leading-snug">
-                    {p.name}
+                {/* Details */}
+                <div className="min-w-0 flex-1 flex flex-col">
+                  <div className="flex items-start justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/product/${p.id}`)}
+                      className="text-left text-[14px] sm:text-[15px] font-semibold text-[#141414] leading-snug line-clamp-2 hover:underline cursor-pointer"
+                    >
+                      {p.name}
+                    </button>
+                    <div className="text-right shrink-0">
+                      <div className="text-[14px] sm:text-[15px] font-semibold text-[#141414] tabular-nums">
+                        {formatINR(p.selling_price)}
+                      </div>
+                      {p.mrp > p.selling_price && (
+                        <div className="text-[11px] text-[#6B6B6B] line-through tabular-nums">
+                          {formatINR(p.mrp)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-[12px] text-[#6B6B6B] mt-1">
+                    {subtitleFor(p, isUniversal, isCombo, isDirectAdd)}
                   </p>
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <span className="text-[13px] font-semibold text-[#141414] tabular-nums">
-                      {formatINR(p.selling_price)}
-                    </span>
-                    {p.mrp > p.selling_price && (
-                      <span className="text-[11px] text-[#6B6B6B] line-through tabular-nums">
-                        {formatINR(p.mrp)}
-                      </span>
-                    )}
+
+                  {blurb && (
+                    <p className="text-[12px] sm:text-[13px] text-[#3D3D3D] leading-relaxed mt-1.5 line-clamp-2">
+                      {blurb}
+                    </p>
+                  )}
+
+                  <div className="mt-auto pt-3 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleQuickAdd(p)}
+                      className={`min-h-[38px] px-4 text-[12px] font-bold uppercase tracking-[0.06em] rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 ${
+                        isAdded
+                          ? 'bg-[#16A34A] text-white'
+                          : 'bg-[#141414] text-white hover:bg-[#2A2A2A]'
+                      }`}
+                      aria-label={`${buttonText} ${p.name}`}
+                    >
+                      {isAdded ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                          <span>Added</span>
+                        </>
+                      ) : (
+                        <>
+                          {isDirectAdd ? <Plus className="w-3.5 h-3.5 stroke-[2.5]" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                          <span>{buttonText}</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>
-
-              {/* Action Button */}
-              <button
-                type="button"
-                onClick={() => handleQuickAdd(p)}
-                className={`min-h-[34px] px-3.5 py-1 text-[12px] font-semibold rounded-full shrink-0 transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  isAdded
-                    ? 'bg-[#16A34A] text-white border-[1.5px] border-[#16A34A]'
-                    : isDirectAdd
-                    ? 'border-[1.5px] border-[#141414] bg-white text-[#141414] hover:bg-[#141414] hover:text-white active:scale-95'
-                    : 'border-[1.5px] border-[#141414] bg-white text-[#141414] hover:bg-[#141414] hover:text-white'
-                }`}
-                aria-label={`${buttonText} ${p.name}`}
-              >
-                {isAdded ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>Added</span>
-                  </>
-                ) : (
-                  <>
-                    {isDirectAdd ? <Plus className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
-                    <span>{buttonText}</span>
-                  </>
-                )}
-              </button>
             </div>
           );
         })}
       </div>
-    </div>
+
+      {addOns.length > 1 && (
+        <div className="flex items-center justify-center gap-1.5 mt-3" role="tablist" aria-label="Accessories">
+          {addOns.map((p, i) => (
+            <button
+              key={p.id}
+              type="button"
+              role="tab"
+              aria-selected={i === current}
+              aria-label={`Show ${p.name}`}
+              onClick={() => goTo(i)}
+              className="p-1 cursor-pointer"
+            >
+              <span
+                className={`block h-[6px] rounded-full transition-all duration-300 ${
+                  i === current ? 'w-5 bg-[#141414]' : 'w-[6px] bg-[#D4D4D2] hover:bg-[#A3A3A1]'
+                }`}
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
