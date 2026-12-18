@@ -32,7 +32,7 @@ export function DealOfTheDaySection({ dealData }) {
   return (
     <section aria-labelledby="deal-of-the-day-title" className="w-full bg-[#FAFAF9] py-8 sm:py-10 lg:py-12">
       <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8">
-        <div className="relative w-full overflow-hidden rounded-[8px] bg-[#282827] lg:bg-[#4A4A48] min-h-[560px] sm:min-h-[520px] lg:min-h-[480px] isolate">
+        <div data-reveal className="relative w-full overflow-hidden rounded-[8px] bg-[#282827] lg:bg-[#4A4A48] min-h-[560px] sm:min-h-[520px] lg:min-h-[480px] isolate">
           {/* Product photo: right side on desktop, top on mobile */}
           <Link
             to={productUrl}

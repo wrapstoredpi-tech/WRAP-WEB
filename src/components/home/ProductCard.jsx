@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Heart, ShoppingBag, Check } from 'lucide-react';
 import { formatINR } from '../../lib/currency';
@@ -9,6 +9,7 @@ import { usePurchaseSheet } from '../../context/PurchaseSheetContext';
 import { ComboThumbnail } from '../cart/ComboThumbnail';
 import { getComboImage, modelToSlug } from '../../lib/models';
 import { combosOrderable } from '../../config/store';
+import { flyToBag } from '../../lib/motion';
 
 export function ProductCard({
   product,
@@ -22,6 +23,9 @@ export function ProductCard({
   const { items = [], addItem } = useCart();
   const { savedPhone } = usePhoneContext();
   const { openSheet } = usePurchaseSheet();
+  const imgRef = useRef(null);
+  // bumps on every heart tap to replay the pop; ring only when saving
+  const [heartPop, setHeartPop] = useState({ n: 0, ring: false });
 
   if (!product) return null;
 
@@ -69,6 +73,7 @@ export function ProductCard({
     e.stopPropagation();
     e.preventDefault();
     if (product.id) {
+      setHeartPop((p) => ({ n: p.n + 1, ring: !isFav }));
       toggleFavorite(product.id, { returnUrl: productUrl });
     }
   };
@@ -84,7 +89,7 @@ export function ProductCard({
       }
       if (fitsEffectiveModel) {
         addItem(product, 1, effectiveModel);
-        openSheet({ product, quantity: 1, selectedModel: effectiveModel });
+        flyToBag(imgRef.current).then(() => openSheet({ product, quantity: 1, selectedModel: effectiveModel }));
       } else {
         navigate(productUrl);
       }
@@ -93,10 +98,10 @@ export function ProductCard({
 
     if (isDirectAdd) {
       addItem(product, 1, null);
-      openSheet({ product, quantity: 1, selectedModel: null });
+      flyToBag(imgRef.current).then(() => openSheet({ product, quantity: 1, selectedModel: null }));
     } else if (fitsEffectiveModel) {
       addItem(product, 1, effectiveModel);
-      openSheet({ product, quantity: 1, selectedModel: effectiveModel });
+      flyToBag(imgRef.current).then(() => openSheet({ product, quantity: 1, selectedModel: effectiveModel }));
     } else {
       navigate(productUrl);
     }
@@ -111,7 +116,8 @@ export function ProductCard({
   return (
     <Link
       to={productUrl}
-      className="group flex flex-col bg-white border border-[#E7E5E0] hover:border-[#141414] rounded-[12px] overflow-hidden transition-all shadow-2xs h-full text-left cursor-pointer"
+      data-reveal
+      className="motion-card group flex flex-col bg-white border border-[#E7E5E0] hover:border-[#141414] rounded-[12px] overflow-hidden shadow-2xs h-full text-left cursor-pointer"
       role="article"
       aria-label={`${product.name}, Price ₹${sellingPrice}`}
     >
@@ -132,7 +138,8 @@ export function ProductCard({
           <img
             src={thumbnailSrc}
             alt={product.name}
-            className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300"
+            ref={imgRef}
+            className="motion-card-img w-full h-full object-cover"
             loading="lazy"
             onError={(e) => {
               e.currentTarget.src = '/subcategories/iphone.jpg';
@@ -148,11 +155,14 @@ export function ProductCard({
           title={isFav ? 'Remove from favourites' : 'Add to favourites'}
           className="absolute top-2 right-2 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white flex items-center justify-center transition-colors shadow-2xs cursor-pointer focus:outline-none"
         >
-          <Heart
-            className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-colors ${
-              isFav ? 'fill-[#B0521F] text-[#B0521F]' : 'text-[#141414]'
-            }`}
-          />
+          <span key={heartPop.n} className={`flex ${heartPop.n ? 'heart-pop' : ''}`}>
+            <Heart
+              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-colors ${
+                isFav ? 'fill-[#B0521F] text-[#B0521F]' : 'text-[#141414]'
+              }`}
+            />
+          </span>
+          {heartPop.ring && <span key={`ring-${heartPop.n}`} className="heart-ring" aria-hidden="true" />}
         </button>
       </div>
 
@@ -206,7 +216,7 @@ export function ProductCard({
               onClick={handleQuickAdd}
               className={`w-full py-1.5 px-2 text-[11px] sm:text-[12px] font-semibold rounded-full transition-colors text-center cursor-pointer flex items-center justify-center gap-1 min-h-[30px] sm:min-h-[34px] ${
                 outlinedButton
-                  ? 'border-[1.5px] border-[#141414] text-[#141414] bg-white hover:bg-[#141414] hover:text-white active:scale-[0.98]'
+                  ? 'motion-fill border-[1.5px] border-[#141414] text-[#141414] bg-white active:scale-[0.98]'
                   : 'bg-[#141414] hover:bg-[#2A2A2A] text-white'
               }`}
             >

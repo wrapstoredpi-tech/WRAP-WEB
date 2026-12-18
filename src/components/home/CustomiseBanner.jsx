@@ -54,6 +54,7 @@ export function CustomiseBanner() {
     <section aria-labelledby="customise-banner-title" className="w-full pb-4 md:pb-8">
       <div className="w-full max-w-[1280px] mx-auto px-4 md:px-8">
         <div
+          data-reveal
           className="relative overflow-hidden rounded-[20px] text-white grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] lg:min-h-[360px]"
           style={{ background: 'radial-gradient(120% 140% at 85% 30%, #3B2A5E 0%, #1B1630 45%, #121212 100%)' }}
         >

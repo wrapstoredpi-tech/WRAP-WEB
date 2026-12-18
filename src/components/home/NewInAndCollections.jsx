@@ -447,6 +447,7 @@ export function NewInAndCollections() {
                       handleCollectionClick(col);
                     }
                   }}
+                  data-reveal
                   className="w-[280px] sm:w-[320px] md:w-[360px] flex-shrink-0 rounded-[16px] border border-[#E5E5E3] hover:border-[#141414] flex flex-col group overflow-hidden relative text-left transition-all duration-300 shadow-2xs hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2"
                   style={{ backgroundColor: col.bg, scrollSnapAlign: 'start' }}
                   aria-label={`${col.name} collection, ${col.count} designs, starting from ${formatINR(col.minPrice)}. Click to shop now.`}

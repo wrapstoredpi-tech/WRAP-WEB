@@ -118,7 +118,7 @@ export function ProductGrid({
       </div>
 
       {/* Sticky Filters & Sort Controls Bar (Keeps fixed at the top when scrolling) */}
-      <div className="sticky top-0 z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 py-2 sm:py-2.5 bg-[#FAFAF9]/95 backdrop-blur-md transition-shadow">
+      <div className="sticky top-[var(--header-offset,0px)] z-30 transition-[top,box-shadow] duration-300 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 py-2 sm:py-2.5 bg-[#FAFAF9]/95 backdrop-blur-md">
         <div className="flex items-center justify-between gap-3 w-full bg-white border border-[#E5E5E3] rounded-[6px] p-2.5 sm:p-3 shadow-2xs">
           {/* Desktop Left: Title with product count */}
           <div className="hidden lg:block">
