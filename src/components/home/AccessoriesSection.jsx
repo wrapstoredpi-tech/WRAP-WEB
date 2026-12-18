@@ -71,7 +71,7 @@ export function AccessoriesSection() {
   return (
     <section className="space-y-6">
       <div className="space-y-1">
-        <h2 className="text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h2 className="type-display type-section text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           Accessories
         </h2>
         <p className="text-[14px] text-[#6B6B6B]">

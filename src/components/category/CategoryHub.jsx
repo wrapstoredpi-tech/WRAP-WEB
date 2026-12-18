@@ -88,7 +88,7 @@ export function CategoryHub({
         </nav>
 
         <div className="pt-1">
-          <h1 className="text-[28px] sm:text-[36px] md:text-[40px] font-semibold text-[#141414] tracking-tight leading-[1.15]">
+          <h1 className="type-display type-page text-[28px] sm:text-[36px] md:text-[40px] font-semibold text-[#141414] tracking-tight leading-[1.15]">
             {category.name}
           </h1>
           <p className="text-[14px] sm:text-[15px] text-[#666664] mt-1.5 font-normal max-w-xl">

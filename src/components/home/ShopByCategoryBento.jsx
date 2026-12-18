@@ -33,7 +33,7 @@ export function ShopByCategoryBento() {
       <div className="w-full max-w-[1280px] mx-auto px-4 md:px-8">
         {/* Section Header */}
         <div className="mb-6 md:mb-8">
-          <h2 className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
+          <h2 className="type-display type-section text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
             Shop by category
           </h2>
           <p className="text-[14px] sm:text-[15px] text-[#5A5A5A] mt-1">
@@ -62,7 +62,7 @@ export function ShopByCategoryBento() {
             {/* Bottom Content & Round White Arrow Button */}
             <div className="absolute bottom-6 left-6 right-6 z-10 flex items-end justify-between gap-4">
               <div>
-                <h3 className="text-white text-[26px] sm:text-[28px] font-semibold leading-tight group-hover:text-white/95 transition-colors">
+                <h3 className="type-display type-tile-lg text-white text-[26px] sm:text-[28px] font-semibold leading-tight group-hover:text-white/95 transition-colors">
                   Phone cases
                 </h3>
                 <p className="text-white/90 text-[13px] sm:text-[14px] mt-1 font-normal">
@@ -95,7 +95,7 @@ export function ShopByCategoryBento() {
 
               <div className="flex items-start justify-between gap-2 relative z-10">
                 <div>
-                  <h3 className="text-[17px] sm:text-[18px] font-semibold text-[#141414] leading-snug">
+                  <h3 className="type-display type-tile-md text-[17px] sm:text-[18px] font-semibold text-[#141414] leading-snug">
                     Screen protection
                   </h3>
                   <p className="text-[12px] sm:text-[13px] text-[#4A4A4A] font-medium mt-0.5">
@@ -125,7 +125,7 @@ export function ShopByCategoryBento() {
 
               <div className="flex items-start justify-between gap-2 relative z-10">
                 <div>
-                  <h3 className="text-[17px] sm:text-[18px] font-semibold text-[#141414] leading-snug">
+                  <h3 className="type-display type-tile-md text-[17px] sm:text-[18px] font-semibold text-[#141414] leading-snug">
                     Power banks
                   </h3>
                   <p className="text-[12px] sm:text-[13px] text-[#4A4A4A] font-medium mt-0.5">
@@ -155,7 +155,7 @@ export function ShopByCategoryBento() {
 
               <div className="flex items-start justify-between gap-2 relative z-10">
                 <div>
-                  <h3 className="text-[17px] sm:text-[18px] font-semibold text-[#141414] leading-snug">
+                  <h3 className="type-display type-tile-md text-[17px] sm:text-[18px] font-semibold text-[#141414] leading-snug">
                     Cables
                   </h3>
                   <p className="text-[12px] sm:text-[13px] text-[#4A4A4A] font-medium mt-0.5">
@@ -185,7 +185,7 @@ export function ShopByCategoryBento() {
 
               <div className="flex items-start justify-between gap-2 relative z-10">
                 <div>
-                  <h3 className="text-[17px] sm:text-[18px] font-semibold text-[#141414] leading-snug">
+                  <h3 className="type-display type-tile-md text-[17px] sm:text-[18px] font-semibold text-[#141414] leading-snug">
                     Watch straps
                   </h3>
                   <p className="text-[12px] sm:text-[13px] text-[#4A4A4A] font-medium mt-0.5">
@@ -218,7 +218,7 @@ export function ShopByCategoryBento() {
 
             <div className="absolute bottom-5 left-5 right-5 z-10 flex items-end justify-between gap-3">
               <div>
-                <h3 className="text-white text-[22px] sm:text-[24px] font-semibold leading-tight">
+                <h3 className="type-display type-tile-lg text-white text-[22px] sm:text-[24px] font-semibold leading-tight">
                   Phone cases
                 </h3>
                 <p className="text-white/90 text-[12px] sm:text-[13px] mt-1 font-normal">
@@ -249,7 +249,7 @@ export function ShopByCategoryBento() {
                   />
                 </div>
                 <div className="flex-1 px-3 pt-2.5 pb-3">
-                  <h3 className="flex items-center justify-between gap-1.5 text-[14px] font-semibold text-[#141414] leading-tight">
+                  <h3 className="type-display type-tile-sm flex items-center justify-between gap-1.5 text-[14px] font-semibold text-[#141414] leading-tight">
                     <span>{card.title}</span>
                     <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </h3>

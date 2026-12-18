@@ -126,7 +126,7 @@ export function HeroSection({ onExploreClick }) {
         <div className="absolute inset-0 z-30 flex items-end">
           <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 pb-8 sm:pb-12">
             <div className="max-w-[620px] space-y-3">
-              <h1 className="text-[28px] sm:text-[40px] font-semibold text-white tracking-[-0.02em] leading-tight">
+              <h1 className="type-display type-page text-[28px] sm:text-[40px] font-semibold text-white tracking-[-0.02em] leading-tight">
                 {heroSettings.headline || 'Cases for iPhone and Samsung'}
               </h1>
               <p className="text-[14px] sm:text-[16px] font-normal text-white/90 leading-snug">

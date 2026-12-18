@@ -105,7 +105,7 @@ export function FeaturedSection({
     <section ref={containerRef} className="space-y-5" aria-labelledby="featured-products-title">
       {/* Heading & View All link */}
       <div className="flex items-center justify-between">
-        <h2 id="featured-products-title" className="text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h2 id="featured-products-title" className="type-display type-section text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           {config.heading || 'Featured products'}
         </h2>
         <Link

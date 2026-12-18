@@ -174,7 +174,7 @@ export function CasesPickerPage() {
         {/* Hero + saved phone */}
         <div className="lg:grid lg:grid-cols-[1.25fr_1fr] lg:gap-10 lg:items-end">
           <div className="pt-7">
-            <h1 className="text-[34px] sm:text-[46px] lg:text-[54px] leading-[1.03] font-semibold tracking-[-0.03em] max-w-[12em]">
+            <h1 className="type-display type-page text-[34px] sm:text-[46px] lg:text-[54px] leading-[1.03] font-semibold tracking-[-0.03em] max-w-[12em]">
               Hi <span className="wsp-wave" aria-hidden="true">👋</span> which phone are you{' '}
               <span className="text-[#FF7A45]">carrying</span>?
             </h1>
@@ -292,7 +292,7 @@ export function CasesPickerPage() {
           visibleGroups.map((g) => (
             <section key={g.key} aria-label={g.label}>
               <div className="flex items-baseline gap-2.5 mt-8 mb-3">
-                <h2 className="text-[21px] font-semibold tracking-[-0.02em]">{g.label}</h2>
+                <h2 className="type-display type-sub text-[21px] font-semibold tracking-[-0.02em]">{g.label}</h2>
                 <span className="text-[13.5px] text-[#77736C]">
                   {g.items.length} {g.items.length === 1 ? 'model' : 'models'}
                 </span>

@@ -34,7 +34,7 @@ export function HomeAboutBand() {
               <span className="text-[12px] sm:text-[13px] uppercase tracking-[0.08em] text-[#A0A0A0] font-semibold block">
                 About WrapStore
               </span>
-              <h2 className="text-[30px] sm:text-[38px] lg:text-[40px] font-semibold text-white tracking-[-0.025em] leading-[1.15]">
+              <h2 className="type-display type-section text-[30px] sm:text-[38px] lg:text-[40px] font-semibold text-white tracking-[-0.025em] leading-[1.15]">
                 Your iPhone deserves more than just a case.
               </h2>
               <p className="text-[15px] text-[#A8A8A8] leading-relaxed max-w-xl">

@@ -167,7 +167,7 @@ export function ShopByCategoryRow() {
           <p className="text-[11px] sm:text-[12px] font-semibold tracking-[0.2em] text-[#737373] uppercase mb-1.5 sm:mb-2">
             EXPLORE OUR RANGE
           </p>
-          <h2 className="text-[32px] sm:text-[40px] lg:text-[46px] font-bold text-[#141414] tracking-[-0.03em] leading-[1.08] font-sans">
+          <h2 className="type-display type-section text-[32px] sm:text-[40px] lg:text-[46px] font-bold text-[#141414] tracking-[-0.03em] leading-[1.08] font-sans">
             Shop by Category
           </h2>
         </div>

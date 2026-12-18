@@ -112,7 +112,7 @@ export function ProductGrid({
 
       {/* Page Title (Mobile: displayed naturally above the sticky bar) */}
       <div className="lg:hidden pb-1">
-        <h1 className="text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h1 className="type-display type-page text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           {title} <span className="text-[15px] sm:text-[16px] font-normal text-[#6B6B6B]">({products.length})</span>
         </h1>
       </div>
@@ -122,7 +122,7 @@ export function ProductGrid({
         <div className="flex items-center justify-between gap-3 w-full bg-white border border-[#E5E5E3] rounded-[6px] p-2.5 sm:p-3 shadow-2xs">
           {/* Desktop Left: Title with product count */}
           <div className="hidden lg:block">
-            <h1 className="text-[20px] xl:text-[22px] font-semibold text-[#141414] tracking-[-0.01em]">
+            <h1 className="type-display type-page text-[20px] xl:text-[22px] font-semibold text-[#141414] tracking-[-0.01em]">
               {title} <span className="text-[14px] font-normal text-[#6B6B6B]">({products.length})</span>
             </h1>
           </div>
