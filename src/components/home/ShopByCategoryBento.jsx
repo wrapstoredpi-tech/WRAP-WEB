@@ -46,6 +46,7 @@ export function ShopByCategoryBento() {
           {/* Card 1: Phone cases (Full height left side) */}
           <Link
             to="/cases"
+            data-reveal
             className="relative h-[430px] lg:h-[460px] rounded-[24px] overflow-hidden group shadow-2xs border border-[#E7E5E0] hover:border-[#141414] transition-all cursor-pointer block bg-[#E8E2EE]"
             aria-label="Shop Phone cases"
           >
@@ -81,6 +82,7 @@ export function ShopByCategoryBento() {
             {/* Card 2: Screen protection */}
             <Link
               to="/accessories/tempered-glass"
+              data-reveal
               className="relative h-full rounded-[24px] p-5 sm:p-6 border border-[#E7E5E0] hover:border-[#141414] transition-all overflow-hidden flex flex-col justify-between group shadow-2xs cursor-pointer block bg-[#EEF3F8]"
               aria-label="Shop Screen protection"
             >
@@ -111,6 +113,7 @@ export function ShopByCategoryBento() {
             {/* Card 3: Power banks */}
             <Link
               to="/accessories/power-bank"
+              data-reveal
               className="relative h-full rounded-[24px] p-5 sm:p-6 border border-[#E7E5E0] hover:border-[#141414] transition-all overflow-hidden flex flex-col justify-between group shadow-2xs cursor-pointer block bg-[#F6EFEA]"
               aria-label="Shop Power banks"
             >
@@ -141,6 +144,7 @@ export function ShopByCategoryBento() {
             {/* Card 4: Cables */}
             <Link
               to="/accessories/cables"
+              data-reveal
               className="relative h-full rounded-[24px] p-5 sm:p-6 border border-[#E7E5E0] hover:border-[#141414] transition-all overflow-hidden flex flex-col justify-between group shadow-2xs cursor-pointer block bg-[#FAF5EE]"
               aria-label="Shop Cables"
             >
@@ -171,6 +175,7 @@ export function ShopByCategoryBento() {
             {/* Card 5: Watch straps */}
             <Link
               to="/accessories/watch-strap"
+              data-reveal
               className="relative h-full rounded-[24px] p-5 sm:p-6 border border-[#E7E5E0] hover:border-[#141414] transition-all overflow-hidden flex flex-col justify-between group shadow-2xs cursor-pointer block bg-[#FAF3EE]"
               aria-label="Shop Watch straps"
             >
@@ -205,6 +210,7 @@ export function ShopByCategoryBento() {
           {/* Card 1: Phone cases */}
           <Link
             to="/cases"
+            data-reveal
             className="relative aspect-[4/3] w-full rounded-[22px] overflow-hidden group shadow-2xs border border-[#E7E5E0] active:scale-[0.99] transition-all block bg-[#E8E2EE]"
             aria-label="Shop Phone cases"
           >

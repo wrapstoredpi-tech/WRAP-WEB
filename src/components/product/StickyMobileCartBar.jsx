@@ -1,4 +1,5 @@
 import React from 'react';
+import { flyToBag } from '../../lib/motion';
 import { useNavigate } from 'react-router-dom';
 import { ShoppingBag, ArrowRight, MessageCircle } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
@@ -62,15 +63,17 @@ export function StickyMobileCartBar({
     const modelToSave = (selectedModel && selectedModel.toLowerCase() !== 'universal') ? selectedModel : null;
     const colorToSave = selectedColor || (product.color_variants && product.color_variants[0]) || product.color || null;
     addItem(product, 1, modelToSave, colorToSave);
-    openSheet({
-      product,
-      quantity: 1,
-      selectedModel: modelToSave,
-      selectedColor: colorToSave,
+    flyToBag().then(() => {
+      openSheet({
+        product,
+        quantity: 1,
+        selectedModel: modelToSave,
+        selectedColor: colorToSave,
+      });
+      if (onAddToCart) {
+        onAddToCart(product, 1, modelToSave, colorToSave);
+      }
     });
-    if (onAddToCart) {
-      onAddToCart(product, 1, modelToSave, colorToSave);
-    }
   };
 
   const sellingPrice = Number(product.selling_price) || 0;

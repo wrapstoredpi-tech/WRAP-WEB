@@ -131,7 +131,7 @@ function AppContent() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFAF9] text-[#141414] font-sans antialiased overflow-x-hidden w-full">
+    <div className="min-h-screen flex flex-col bg-[#FAFAF9] text-[#141414] font-sans antialiased overflow-x-clip w-full">
       <ScrollToTop />
       <LegacyCasesRedirect />
 

@@ -26,6 +26,7 @@ import { useFavorites } from '../../context/FavoritesContext';
 import { store } from '../../config/store';
 import { formatINR } from '../../lib/currency';
 import { useIntroReveal } from '../../hooks/useIntroReveal';
+import { prefersReducedMotion } from '../../lib/motion';
 import {
   getLiveModelsWithCases,
   hasLiveCasesForBrand,
@@ -287,6 +288,61 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
   const isHome = location.pathname === '/';
   const headerRevealStyle = useIntroReveal(0);
 
+  // Header tucks away while scrolling down and comes back on any scroll up.
+  // Stays put while a menu, search or dropdown is open.
+  const [isTucked, setIsTucked] = useState(false);
+  const mainHeaderRef = useRef(null);
+  const keepHeaderShown = isMobileMenuOpen || isSearchOpen || Boolean(activeMegaMenu) || Boolean(activeDropdown);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    if (keepHeaderShown || prefersReducedMotion()) {
+      setIsTucked(false);
+      return undefined;
+    }
+    let lastY = window.scrollY;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = window.scrollY;
+        const delta = y - lastY;
+        if (y < 240) setIsTucked(false);
+        else if (delta > 8) setIsTucked(true);
+        else if (delta < -8) setIsTucked(false);
+        if (Math.abs(delta) > 8 || y < 240) lastY = y;
+      });
+    };
+    const show = () => setIsTucked(false);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('wrapstore:show-header', show);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('wrapstore:show-header', show);
+    };
+  }, [keepHeaderShown]);
+
+  useEffect(() => {
+    setIsTucked(false);
+  }, [location.pathname]);
+
+  // Lets other sticky bars (e.g. the product grid filters) sit under the header
+  useEffect(() => {
+    const h = isTucked ? 0 : mainHeaderRef.current?.offsetHeight || 0;
+    document.documentElement.style.setProperty('--header-offset', `${h}px`);
+  }, [isTucked]);
+
+  // Bag icon bounces when a product lands in it (see flyToBag)
+  const [bagBump, setBagBump] = useState(0);
+  useEffect(() => {
+    const bump = () => setBagBump((n) => n + 1);
+    window.addEventListener('wrapstore:bag-bump', bump);
+    return () => window.removeEventListener('wrapstore:bag-bump', bump);
+  }, []);
+  const bagIconClass = `w-5 h-5 ${bagBump ? 'bag-bump' : ''}`;
+
   // Reusable Account dropdown menu for desktop header
   const renderAccountMenu = () => (
     <div ref={accountRef} className="relative">
@@ -393,6 +449,14 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
   );
 
   return (
+    <div
+      data-site-header
+      {...(isTucked ? { 'data-tucked': '' } : {})}
+      className={`site-header sticky z-40 w-full ${
+        isReducedHeader ? 'top-0' : isProductPage ? 'top-0 lg:top-[-36px]' : 'top-[-36px]'
+      }`}
+      style={isTucked ? { transform: 'translate3d(0,-100%,0)' } : undefined}
+    >
     <div ref={headerRef} style={headerRevealStyle} className="w-full relative z-40">
       {/* ───────────────────────────────────────────────────────────────────────────
           1. INFO BAR (36px, static - hidden on reduced header for cart/checkout)
@@ -446,7 +510,7 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
           2. MAIN HEADER (72px Desktop, 56px Mobile)
           Solid white, 1px bottom border, sticky, no blur
           ─────────────────────────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 w-full bg-white border-b border-[#E5E5E3] select-none z-30">
+      <header ref={mainHeaderRef} className="w-full bg-white border-b border-[#E5E5E3] select-none z-30">
         {/* MOBILE & TABLET HEADER (< 1024px): 56px */}
         {isReducedHeader ? (
           /* Reduced mobile header for /cart and /checkout (Logo and account only) */
@@ -508,7 +572,7 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
                 className="relative w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#141414] hover:text-[#B0521F] rounded-[6px] transition-colors"
                 aria-label={`Shopping bag with ${itemCount} items`}
               >
-                <ShoppingBag className="w-5 h-5" />
+                <ShoppingBag key={bagBump} className={bagIconClass} />
                 {itemCount > 0 && (
                   <span className="absolute top-2 right-2 min-w-[16px] h-[16px] px-1 bg-[#B0521F] text-white text-[10px] font-semibold rounded-full flex items-center justify-center tabular-nums leading-none">
                     {itemCount > 99 ? '99+' : itemCount}
@@ -567,7 +631,7 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
                 className="relative w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#141414] hover:text-[#B0521F] rounded-[6px] transition-colors"
                 aria-label={`Shopping bag with ${itemCount} items`}
               >
-                <ShoppingBag className="w-5 h-5" />
+                <ShoppingBag key={bagBump} className={bagIconClass} />
                 {itemCount > 0 && (
                   <span className="absolute top-2 right-2 min-w-[16px] h-[16px] px-1 bg-[#B0521F] text-white text-[10px] font-semibold rounded-full flex items-center justify-center tabular-nums leading-none">
                     {itemCount > 99 ? '99+' : itemCount}
@@ -732,7 +796,7 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
                   aria-label={`Shopping bag with ${itemCount} items`}
                   title={itemCount > 0 ? `${itemCount} items in bag` : 'Shopping bag'}
                 >
-                  <ShoppingBag className="w-5 h-5" />
+                  <ShoppingBag key={bagBump} className={bagIconClass} />
                   {itemCount > 0 && (
                     <span className="absolute top-2 right-2 min-w-[18px] h-[18px] px-1 bg-[#B0521F] text-white text-[11px] font-semibold rounded-full flex items-center justify-center tabular-nums leading-none">
                       {itemCount > 99 ? '99+' : itemCount}
@@ -1152,6 +1216,7 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
         liveAccessorySubs={liveAccessorySubs}
         hasCombos={hasCombos}
       />
+    </div>
     </div>
   );
 }

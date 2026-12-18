@@ -222,6 +222,7 @@ export function ShopByPhoneSection() {
             return (
               <div
                 key={item.id || item.model}
+                data-reveal
                 className="w-[140px] sm:w-[152px] flex-shrink-0 flex flex-col items-center group cursor-pointer"
                 style={{ scrollSnapAlign: 'start' }}
               >
@@ -276,6 +277,7 @@ export function ShopByPhoneSection() {
 
           {/* Last Tile: Dashed-border "Find your model" -> /cases */}
           <div
+            data-reveal
             className="w-[140px] sm:w-[152px] flex-shrink-0 flex flex-col items-center group cursor-pointer"
             style={{ scrollSnapAlign: 'start' }}
           >

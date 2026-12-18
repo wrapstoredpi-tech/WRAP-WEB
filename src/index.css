@@ -232,3 +232,99 @@
   .type-tile-lg { font-size: 40px !important; }
   .type-tile-md { font-size: 28px !important; }
 }
+
+/* ── Motion: scroll reveal, card hover, heart pop, bag bump ──
+   Hidden states only apply once src/lib/motion.js has run (html.motion-ready),
+   and none of the movement runs under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html.motion-ready [data-reveal]:not([data-revealed]) {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.985);
+  }
+  html.motion-ready [data-reveal] {
+    transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+      box-shadow 0.4s ease, border-color 0.2s ease;
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  html.motion-ready .type-section:not([data-revealed]) {
+    clip-path: inset(0 0 100% 0);
+    transform: translate3d(0, 0.5em, 0);
+  }
+  html.motion-ready .type-section {
+    transition: clip-path 0.9s cubic-bezier(0.16, 0.84, 0.24, 1), transform 0.9s cubic-bezier(0.16, 0.84, 0.24, 1);
+  }
+
+  /* Product card: lift + photo zoom on hover, press on tap */
+  .motion-card,
+  html.motion-ready .motion-card[data-reveal] {
+    transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+      box-shadow 0.4s ease, border-color 0.2s ease;
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  @media (hover: hover) {
+    html .motion-card[data-revealed]:hover,
+    html:not(.motion-ready) .motion-card:hover {
+      transform: translate3d(0, -6px, 0);
+      box-shadow: 0 22px 40px -22px rgba(20, 20, 20, 0.45);
+    }
+    .motion-card:hover .motion-card-img {
+      transform: scale(1.06);
+    }
+  }
+  html .motion-card:active {
+    transform: scale(0.97);
+    transition-duration: 0.12s;
+  }
+  .motion-card-img {
+    transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .motion-fill {
+    transition: background-size 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.25s ease, transform 0.12s ease;
+  }
+
+  /* Favourite heart */
+  @keyframes heartPop {
+    0% { transform: scale(1); }
+    35% { transform: scale(0.7); }
+    70% { transform: scale(1.25); }
+    100% { transform: scale(1); }
+  }
+  @keyframes heartRing {
+    from { transform: scale(0.6); opacity: 1; }
+    to { transform: scale(1.9); opacity: 0; }
+  }
+  .heart-pop { animation: heartPop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .heart-ring {
+    position: absolute;
+    inset: -2px;
+    border-radius: 9999px;
+    border: 2px solid #B0521F;
+    pointer-events: none;
+    animation: heartRing 0.6s ease-out forwards;
+  }
+
+  /* Bag icon bounce when something lands in it */
+  @keyframes bagBump {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.35); }
+    100% { transform: scale(1); }
+  }
+  .bag-bump { animation: bagBump 0.55s cubic-bezier(0.3, 1.7, 0.5, 1); }
+
+  /* Header tucks away while scrolling down */
+  .site-header {
+    transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+
+/* Outlined product button fills black from the left (instant under reduced motion) */
+.motion-fill {
+  background-image: linear-gradient(#141414, #141414);
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+}
+.motion-fill:hover,
+.motion-card:hover .motion-fill {
+  background-size: 100% 100%;
+  color: #fff;
+}

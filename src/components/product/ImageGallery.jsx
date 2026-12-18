@@ -199,6 +199,7 @@ export function ImageGallery({ images = [], product, className = '', onShare, on
                   src={img}
                   alt={`${product?.name || 'Product'} - image ${idx + 1}`}
                   loading={idx === 0 ? 'eager' : 'lazy'}
+                  data-fly-source
                   className={`w-full h-full object-cover transition-all duration-300 ${switchImageClass}`}
                 />
               </div>
@@ -252,6 +253,7 @@ export function ImageGallery({ images = [], product, className = '', onShare, on
             src={currentImage}
             alt={product?.name || 'Product Image'}
             loading="eager"
+            data-fly-source
             className={`w-full h-full object-cover transition-all duration-300 ${switchImageClass}`}
           />
 

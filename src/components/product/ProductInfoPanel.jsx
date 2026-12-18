@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { flyToBag } from '../../lib/motion';
 import { useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
@@ -237,7 +238,8 @@ export function ProductInfoPanel({
 
     addItem(product, 1, modelToSave, chosenColor);
 
-    setTimeout(() => {
+    // keep the short 'Adding' beat even when motion is off
+    Promise.all([flyToBag(), new Promise((r) => setTimeout(r, 200))]).then(() => {
       setIsAdding(false);
       setAdded(true);
       openSheet({
@@ -249,7 +251,7 @@ export function ProductInfoPanel({
       if (onAddToCart) {
         onAddToCart(product, 1, modelToSave, chosenColor);
       }
-    }, 200);
+    });
   };
 
   return (
