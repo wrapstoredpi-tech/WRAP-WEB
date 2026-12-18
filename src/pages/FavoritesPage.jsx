@@ -105,7 +105,7 @@ export function FavoritesPage() {
           <div className="w-14 h-14 rounded-full bg-[#FAF9F6] border border-[#E5E5E3] flex items-center justify-center mx-auto text-[#DC2626]">
             <Heart className="w-7 h-7 fill-red-50 text-[#DC2626]" />
           </div>
-          <h1 className="text-[26px] sm:text-[28px] font-semibold text-[#141414] tracking-tight">
+          <h1 className="type-display type-page text-[26px] sm:text-[28px] font-semibold text-[#141414] tracking-tight">
             Sign in to view favourites
           </h1>
           <p className="text-[14px] text-[#6B6B6B] leading-relaxed">
@@ -139,7 +139,7 @@ export function FavoritesPage() {
             <div className="w-8 h-8 rounded-full bg-red-50 text-[#DC2626] flex items-center justify-center">
               <Heart className="w-4 h-4 fill-[#DC2626]" />
             </div>
-            <h1 className="text-[26px] sm:text-[32px] font-semibold text-[#141414] tracking-[-0.01em]">
+            <h1 className="type-display type-page text-[26px] sm:text-[32px] font-semibold text-[#141414] tracking-[-0.01em]">
               My Favourites
             </h1>
           </div>

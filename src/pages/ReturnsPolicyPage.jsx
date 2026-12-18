@@ -24,7 +24,7 @@ export function ReturnsPolicyPage() {
       <div className="space-y-8">
         {/* Page Title */}
         <div className="pb-6 border-b border-[#E5E5E3]">
-          <h1 className="text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+          <h1 className="type-display type-page text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
             Cancellation, returns and refund policy
           </h1>
         </div>

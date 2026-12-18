@@ -4,8 +4,12 @@ import { ChevronLeft, ChevronRight, X, Heart, Share2 } from 'lucide-react';
 import { useFavorites } from '../../context/FavoritesContext';
 
 const FALLBACK_PLACEHOLDER = '/subcategories/iphone.jpg';
+// Keep the loader up long enough to read as feedback, even when the image is cached
+const MIN_SWITCH_MS = 650;
+// Never leave the loader stuck if the image request hangs
+const MAX_SWITCH_MS = 8000;
 
-export function ImageGallery({ images = [], product, className = '', onShare }) {
+export function ImageGallery({ images = [], product, className = '', onShare, onLoadingChange }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
   const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
@@ -30,7 +34,68 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
   // Reset image index to primary whenever product id changes
   useEffect(() => {
     setSelectedIndex(0);
+    if (mobileScrollerRef.current) mobileScrollerRef.current.scrollLeft = 0;
   }, [product?.id]);
+
+  // Show a loading animation when the shopper switches to another variant,
+  // until the new variant's main image has downloaded
+  const [isSwitching, setIsSwitching] = useState(false);
+  const primaryImage = displayImages[0];
+  const switchKey = `${product?.id ?? ''}|${primaryImage}`;
+  const lastSwitchKeyRef = useRef(switchKey);
+
+  useEffect(() => {
+    if (lastSwitchKeyRef.current === switchKey) return undefined;
+    lastSwitchKeyRef.current = switchKey;
+
+    let cancelled = false;
+    let minTimer;
+    const startedAt = Date.now();
+    setIsSwitching(true);
+
+    const finish = () => {
+      if (cancelled) return;
+      const wait = Math.max(0, MIN_SWITCH_MS - (Date.now() - startedAt));
+      minTimer = setTimeout(() => {
+        if (!cancelled) setIsSwitching(false);
+      }, wait);
+    };
+
+    const loader = new Image();
+    loader.onload = finish;
+    loader.onerror = finish;
+    loader.src = primaryImage;
+    const maxTimer = setTimeout(finish, MAX_SWITCH_MS);
+
+    return () => {
+      cancelled = true;
+      loader.onload = null;
+      loader.onerror = null;
+      clearTimeout(minTimer);
+      clearTimeout(maxTimer);
+    };
+  }, [switchKey, primaryImage]);
+
+  useEffect(() => {
+    if (onLoadingChange) onLoadingChange(isSwitching);
+  }, [isSwitching, onLoadingChange]);
+
+  const switchImageClass = isSwitching ? 'opacity-40 scale-[0.97] blur-[1px]' : 'opacity-100 scale-100 blur-0';
+
+  const loadingOverlay = (
+    <div
+      className={`absolute inset-0 z-[5] flex items-center justify-center overflow-hidden pointer-events-none transition-opacity duration-200 ${
+        isSwitching ? 'opacity-100' : 'opacity-0'
+      }`}
+      aria-hidden={!isSwitching}
+    >
+      <div className="absolute inset-0 variant-shimmer" />
+      <div className="relative flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/95 shadow-sm border border-[#E5E5E3]">
+        <span className="w-4 h-4 rounded-full border-2 border-[#E5E5E3] border-t-[#B0521F] animate-spin" />
+        <span className="text-[12px] font-medium text-[#141414]">Loading design</span>
+      </div>
+    </div>
+  );
 
   // Stop the page behind the lightbox from scrolling while it is open
   useEffect(() => {
@@ -110,7 +175,10 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
   };
 
   return (
-    <div className={`w-full ${className}`}>
+    <div className={`w-full ${className}`} aria-busy={isSwitching}>
+      <span className="sr-only" role="status" aria-live="polite">
+        {isSwitching ? 'Loading design' : ''}
+      </span>
       
       {/* ───────────────────────────────────────────────────────────────────────
           MOBILE & TABLET VIEW (< lg): Full-width swipe gallery with line indicators and heart
@@ -131,11 +199,14 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
                   src={img}
                   alt={`${product?.name || 'Product'} - image ${idx + 1}`}
                   loading={idx === 0 ? 'eager' : 'lazy'}
-                  className="w-full h-full object-cover"
+                  data-fly-source
+                  className={`w-full h-full object-cover transition-all duration-300 ${switchImageClass}`}
                 />
               </div>
             ))}
           </div>
+
+          {loadingOverlay}
 
           {/* Heart icon on top-right of mobile gallery (Rule 19: white circle, #141414 icon, filled accent when saved) */}
           <button
@@ -182,8 +253,11 @@ export function ImageGallery({ images = [], product, className = '', onShare }) 
             src={currentImage}
             alt={product?.name || 'Product Image'}
             loading="eager"
-            className="w-full h-full object-cover transition-transform duration-200"
+            data-fly-source
+            className={`w-full h-full object-cover transition-all duration-300 ${switchImageClass}`}
           />
+
+          {loadingOverlay}
 
           {/* Top-Right: Share & Heart Icons */}
           <div className="absolute top-4 right-4 flex items-center gap-2 z-10">

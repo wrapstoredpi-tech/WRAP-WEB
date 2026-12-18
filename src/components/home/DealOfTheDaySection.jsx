@@ -21,7 +21,7 @@ function firstSentences(text, max = 160) {
  * Photo fills the right side, a soft grey wash with a light beam sits on the left,
  * copy and a white pill button sit bottom-left (mobile: photo on top, copy over a dark fade).
  */
-function DealBanner({ dealData, titleId, useConfigImage }) {
+function DealBanner({ dealData, titleId, useConfigImage, reveal = false }) {
   const { product, sellingPrice, mrp, percentOff, savings } = dealData;
   const availableStock = Number(product.available_stock ?? product.current_stock ?? 0);
   const photoSrc = (useConfigImage && dealConfig.image) || product.image_url || product.primary_image;
@@ -29,7 +29,7 @@ function DealBanner({ dealData, titleId, useConfigImage }) {
   const line = dealConfig.shortLine || firstSentences(product.description) || FALLBACK_LINE;
 
   return (
-        <div className="relative w-full overflow-hidden rounded-[8px] bg-[#282827] lg:bg-[#4A4A48] min-h-[560px] sm:min-h-[520px] lg:min-h-[480px] isolate">
+        <div data-reveal={reveal ? '' : undefined} className="relative w-full overflow-hidden rounded-[8px] bg-[#282827] lg:bg-[#4A4A48] min-h-[560px] sm:min-h-[520px] lg:min-h-[480px] isolate">
           {/* Product photo: right side on desktop, top on mobile */}
           <Link
             to={productUrl}
@@ -176,7 +176,7 @@ export function DealOfTheDaySection({ deals = [] }) {
     return (
       <section aria-labelledby="deal-of-the-day-title" className="w-full bg-[#FAFAF9] py-8 sm:py-10 lg:py-12">
         <div className="w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8">
-          <DealBanner dealData={list[0]} titleId="deal-of-the-day-title" useConfigImage />
+          <DealBanner dealData={list[0]} titleId="deal-of-the-day-title" useConfigImage reveal />
         </div>
       </section>
     );
@@ -198,6 +198,7 @@ export function DealOfTheDaySection({ deals = [] }) {
       >
         <div
           ref={trackRef}
+          data-reveal
           onScroll={onScroll}
           className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar scroll-smooth rounded-[8px]"
         >

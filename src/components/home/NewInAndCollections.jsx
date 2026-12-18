@@ -302,7 +302,7 @@ export function NewInAndCollections() {
           {/* Header */}
           <div className="mb-6">
             <div>
-              <h2 className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
+              <h2 className="type-display type-section text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
                 New in
               </h2>
               <p className="text-[14px] sm:text-[15px] text-[#5A5A5A] mt-1">
@@ -400,7 +400,7 @@ export function NewInAndCollections() {
             {/* Section Header */}
             <div className="flex items-end justify-between gap-4 mb-6 sm:mb-8">
               <div>
-                <h2 className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
+                <h2 className="type-display type-section text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
                   Trending collections
                 </h2>
                 <p className="text-[14px] sm:text-[15px] text-[#5A5A5A] mt-1">
@@ -447,6 +447,7 @@ export function NewInAndCollections() {
                       handleCollectionClick(col);
                     }
                   }}
+                  data-reveal
                   className="w-[280px] sm:w-[320px] md:w-[360px] flex-shrink-0 rounded-[16px] border border-[#E5E5E3] hover:border-[#141414] flex flex-col group overflow-hidden relative text-left transition-all duration-300 shadow-2xs hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2"
                   style={{ backgroundColor: col.bg, scrollSnapAlign: 'start' }}
                   aria-label={`${col.name} collection, ${col.count} designs, starting from ${formatINR(col.minPrice)}. Click to shop now.`}
@@ -467,7 +468,7 @@ export function NewInAndCollections() {
                   {/* Compact Information Footer with subtle top divider */}
                   <div className="p-4 sm:p-5 flex items-center justify-between gap-3 border-t border-black/[0.06] mt-auto">
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-[17px] sm:text-[18px] md:text-[19px] font-bold text-[#141414] tracking-[-0.015em] leading-snug truncate">
+                      <h3 className="type-display type-tile-md text-[17px] sm:text-[18px] md:text-[19px] font-bold text-[#141414] tracking-[-0.015em] leading-snug truncate">
                         {col.name}
                       </h3>
                       <p className="text-[13px] sm:text-[14px] text-[#6B6B6B] mt-0.5 whitespace-nowrap">

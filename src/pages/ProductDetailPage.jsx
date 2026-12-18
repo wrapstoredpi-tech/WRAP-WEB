@@ -56,6 +56,9 @@ export function ProductDetailPage({ onAddToCart }) {
 
   const currentProduct = activeProduct || product;
 
+  // True while the gallery waits for a newly picked variant's image
+  const [isVariantLoading, setIsVariantLoading] = useState(false);
+
   // Sibling / collection products representing model and color variations of this product design
   const relatedProducts = useMemo(() => {
     if (!currentProduct || !products?.length) return [];
@@ -612,7 +615,7 @@ export function ProductDetailPage({ onAddToCart }) {
   if (error && (!products || products.length === 0)) {
     return (
       <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8 py-20 flex flex-col items-center justify-center gap-4 text-center">
-        <h1 className="text-3xl sm:text-4xl font-semibold text-[#141414] tracking-[-0.025em]">
+        <h1 className="type-display type-page text-3xl sm:text-4xl font-semibold text-[#141414] tracking-[-0.025em]">
           Couldn't load products, retrying
         </h1>
         <p className="text-[14px] text-[#6B6B6B] max-w-md leading-relaxed">
@@ -631,7 +634,7 @@ export function ProductDetailPage({ onAddToCart }) {
   if (!currentProduct) {
     return (
       <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8 py-20 text-center space-y-4">
-        <h1 className="text-[28px] font-semibold text-[#141414] tracking-[-0.025em]">Product not found</h1>
+        <h1 className="type-display type-page text-[28px] font-semibold text-[#141414] tracking-[-0.025em]">Product not found</h1>
         <p className="text-[14px] text-[#6B6B6B]">The product you requested could not be located in our catalog.</p>
         <div className="pt-2">
           <Link
@@ -738,6 +741,7 @@ export function ProductDetailPage({ onAddToCart }) {
             images={currentProduct.images}
             product={currentProduct}
             onShare={handleShare}
+            onLoadingChange={setIsVariantLoading}
           />
         </div>
 
@@ -764,6 +768,7 @@ export function ProductDetailPage({ onAddToCart }) {
             colorAvailabilityMap={colorAvailabilityMap}
             collectionVariants={collectionVariants}
             onVariantChange={handleVariantChange}
+            isVariantLoading={isVariantLoading}
           />
         </div>
 

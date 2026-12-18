@@ -24,7 +24,7 @@ export function HomeIntroSection() {
     <section className="bg-white border border-[#E5E5E3] rounded-[6px] p-6 sm:p-8 space-y-6" aria-labelledby="home-intro-heading">
       {/* Heading & 2 to 3 plain sentences */}
       <div className="max-w-3xl space-y-2">
-        <h2 id="home-intro-heading" className="text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h2 id="home-intro-heading" className="type-display type-section text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           {intro.heading || 'Phone cases and accessories, from a store in Dharmapuri'}
         </h2>
         <p className="text-[14px] sm:text-[16px] text-[#6B6B6B] leading-relaxed">
