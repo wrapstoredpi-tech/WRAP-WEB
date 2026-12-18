@@ -414,7 +414,7 @@ export function CustomCasePage() {
 
         {/* Options */}
         <div>
-          <h1 className="text-[30px] sm:text-[34px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
+          <h1 className="type-display type-page text-[30px] sm:text-[34px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
             Build your own case
           </h1>
           <p className="mt-2 text-[15px] text-[#4A4A4A]">
@@ -595,7 +595,7 @@ export function CustomCasePage() {
 
       {/* ── About the case ──────────────────────────────────────────────────── */}
       <section className="mt-20 lg:mt-24" aria-labelledby="about-case">
-        <h2 id="about-case" className="text-[26px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.02em]">
+        <h2 id="about-case" className="type-display type-section text-[26px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.02em]">
           About the case
         </h2>
         <p className="mt-1.5 text-[15px] text-[#4A4A4A]">

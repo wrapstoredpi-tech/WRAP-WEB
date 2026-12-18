@@ -9,7 +9,7 @@ export function StaticPage({ pageKey }) {
   if (!config) {
     return (
       <main className="flex-1 max-w-[800px] w-full mx-auto px-4 sm:px-6 py-16 text-center">
-        <h1 className="text-[28px] font-semibold text-[#141414]">Page Not Found</h1>
+        <h1 className="type-display type-page text-[28px] font-semibold text-[#141414]">Page Not Found</h1>
       </main>
     );
   }
@@ -18,7 +18,7 @@ export function StaticPage({ pageKey }) {
     <main className="flex-1 max-w-[800px] w-full mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-8">
       {/* Page Title & Intro */}
       <div className="space-y-2 pb-6 border-b border-[#E5E5E3]">
-        <h1 className="text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h1 className="type-display type-page text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           {config.title}
         </h1>
         {config.intro && (

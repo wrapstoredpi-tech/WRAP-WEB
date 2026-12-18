@@ -575,7 +575,7 @@ export function ModelCasesPage({ isAccessoryPage = false, isCollectionPage = fal
     return (
       <div className="min-h-[calc(100vh-140px)] bg-[#FAFAF9] text-[#141414] py-16 px-4 flex items-center justify-center">
         <div className="max-w-md w-full text-center border border-[#E5E5E3] bg-white rounded-[6px] p-8 sm:p-10 shadow-xs space-y-4">
-          <h1 className="text-3xl sm:text-4xl font-semibold text-[#141414] tracking-[-0.025em]">
+          <h1 className="type-display type-page text-3xl sm:text-4xl font-semibold text-[#141414] tracking-[-0.025em]">
             Couldn't load products, retrying
           </h1>
           <p className="text-[14px] text-[#6B6B6B] leading-relaxed">
@@ -599,7 +599,7 @@ export function ModelCasesPage({ isAccessoryPage = false, isCollectionPage = fal
     return (
       <div className="min-h-[calc(100vh-140px)] bg-[#FAFAF9] text-[#141414] py-16 px-4 flex items-center justify-center">
         <div className="max-w-md w-full text-center border border-[#E5E5E3] bg-white rounded-[6px] p-8 sm:p-10 shadow-xs space-y-4">
-          <h1 className="text-3xl sm:text-4xl font-semibold text-[#141414] tracking-[-0.025em]">
+          <h1 className="type-display type-page text-3xl sm:text-4xl font-semibold text-[#141414] tracking-[-0.025em]">
             Collection not found
           </h1>
           <p className="text-[14px] text-[#6B6B6B] leading-relaxed">
@@ -623,7 +623,7 @@ export function ModelCasesPage({ isAccessoryPage = false, isCollectionPage = fal
     return (
       <div className="min-h-[calc(100vh-140px)] bg-[#FAFAF9] text-[#141414] py-16 px-4 flex items-center justify-center">
         <div className="max-w-md w-full text-center border border-[#E5E5E3] bg-white rounded-[6px] p-8 sm:p-10 shadow-xs space-y-4">
-          <h1 className="text-3xl sm:text-4xl font-semibold text-[#141414] tracking-[-0.025em]">
+          <h1 className="type-display type-page text-3xl sm:text-4xl font-semibold text-[#141414] tracking-[-0.025em]">
             Model not found
           </h1>
           <p className="text-[14px] text-[#6B6B6B] leading-relaxed">
@@ -650,7 +650,7 @@ export function ModelCasesPage({ isAccessoryPage = false, isCollectionPage = fal
         
         {/* 1. Centred Title in Inter Display */}
         <div className="text-center py-4">
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-semibold text-[#141414] tracking-[-0.025em]">
+          <h1 className="type-display type-page text-3xl sm:text-4xl md:text-5xl font-semibold text-[#141414] tracking-[-0.025em]">
             {isCollectionPage
               ? resolvedCollection?.name
               : isAccessoryPage
@@ -746,7 +746,7 @@ export function ModelCasesPage({ isAccessoryPage = false, isCollectionPage = fal
                 <PackageSearch className="w-7 h-7 stroke-[1.5]" />
               </div>
 
-              <h2 className="text-2xl sm:text-3xl font-semibold text-[#141414] tracking-[-0.025em]">
+              <h2 className="type-display type-section text-2xl sm:text-3xl font-semibold text-[#141414] tracking-[-0.025em]">
                 No product found
               </h2>
 
@@ -1103,7 +1103,7 @@ export function ModelCasesPage({ isAccessoryPage = false, isCollectionPage = fal
           /* ─── SCENARIO B: MODEL WITH NO CASES ─── */
           <div className="py-8 space-y-12">
             <div className="max-w-xl mx-auto border border-[#E5E5E3] bg-white rounded-[6px] p-8 text-center shadow-xs space-y-4">
-              <h2 className="text-2xl sm:text-3xl font-semibold text-[#141414] tracking-[-0.025em]">
+              <h2 className="type-display type-section text-2xl sm:text-3xl font-semibold text-[#141414] tracking-[-0.025em]">
                 No cases for {resolvedModel} yet
               </h2>
               <p className="text-[14px] text-[#6B6B6B] leading-relaxed">

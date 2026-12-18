@@ -8,7 +8,7 @@ export function HowOrderingWorksSection() {
   return (
     <section className="bg-white border border-[#E5E5E3] rounded-[6px] p-6 sm:p-8 space-y-6" aria-labelledby="how-ordering-works-title">
       <div className="space-y-1">
-        <h2 id="how-ordering-works-title" className="text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h2 id="how-ordering-works-title" className="type-display type-section text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           {config.heading || 'How ordering works'}
         </h2>
         <p className="text-[14px] text-[#6B6B6B]">

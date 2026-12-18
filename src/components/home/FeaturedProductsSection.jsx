@@ -650,7 +650,7 @@ export function FeaturedProductsSection({ products: propProducts = null }) {
           <div>
             <h2
               id="featured-products-heading"
-              className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight"
+              className="type-display type-section text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight"
             >
               Featured Products
             </h2>

@@ -208,3 +208,27 @@
     }
   }
 }
+
+/* ── Display headings: the hero banner pairing (Bebas Neue caps + Inter body) ──
+   Unlayered so these sizes win over the Tailwind size utilities on the same
+   element. Bebas runs small for its px size, so each role is scaled up. */
+.type-display {
+  font-family: 'Bebas Neue', Inter, sans-serif !important;
+  font-weight: 400 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.01em !important;
+  line-height: 0.95 !important;
+}
+.type-page { font-size: 40px !important; }
+.type-section { font-size: 38px !important; }
+.type-sub { font-size: 30px !important; }
+.type-tile-lg { font-size: 34px !important; letter-spacing: 0.02em !important; }
+.type-tile-md { font-size: 24px !important; line-height: 1 !important; letter-spacing: 0.02em !important; }
+.type-tile-sm { font-size: 20px !important; line-height: 1 !important; letter-spacing: 0.03em !important; }
+@media (min-width: 640px) {
+  .type-page { font-size: 52px !important; }
+  .type-section { font-size: 46px !important; }
+  .type-sub { font-size: 34px !important; }
+  .type-tile-lg { font-size: 40px !important; }
+  .type-tile-md { font-size: 28px !important; }
+}

@@ -127,7 +127,7 @@ export function ShopByPhoneSection() {
       <div className="w-full max-w-[1280px] mx-auto px-4 md:px-8 py-10 md:py-14">
         {/* Header Title & Subtitle */}
         <div className="mb-4 sm:mb-5">
-          <h2 className="text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
+          <h2 className="type-display type-section text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
             Shop by phone
           </h2>
           <p className="text-[14px] sm:text-[15px] text-[#5A5A5A] mt-1">

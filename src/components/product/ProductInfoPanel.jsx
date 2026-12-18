@@ -256,7 +256,7 @@ export function ProductInfoPanel({
     <div className="flex flex-col space-y-6">
       
       {/* 1. Name (Poppins 600, 24px) */}
-      <h1 className="font-sans font-semibold text-[24px] text-[#141414] leading-snug tracking-tight">
+      <h1 className="type-display type-page font-sans font-semibold text-[24px] text-[#141414] leading-snug tracking-tight">
         {product.name}
       </h1>
 

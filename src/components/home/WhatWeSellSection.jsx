@@ -117,7 +117,7 @@ export function WhatWeSellSection() {
   return (
     <section className="space-y-5" aria-labelledby="what-we-sell-title">
       <div className="space-y-1">
-        <h2 id="what-we-sell-title" className="text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h2 id="what-we-sell-title" className="type-display type-section text-[24px] sm:text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           {config.heading || 'What we sell'}
         </h2>
         <p className="text-[14px] text-[#6B6B6B]">

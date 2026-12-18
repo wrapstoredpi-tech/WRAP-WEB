@@ -73,7 +73,7 @@ export function WhyWrapstore() {
           </p>
           <h2
             id="why-wrapstore-title"
-            className="text-[28px] sm:text-[40px] md:text-[46px] lg:text-[48px] xl:text-[56px] 2xl:text-[62px] font-bold text-[#141414] tracking-[-0.03em] leading-[1.08] font-sans"
+            className="type-display type-section text-[28px] sm:text-[40px] md:text-[46px] lg:text-[48px] xl:text-[56px] 2xl:text-[62px] font-bold text-[#141414] tracking-[-0.03em] leading-[1.08] font-sans"
           >
             More than just accessories,
             A better everyday experience.

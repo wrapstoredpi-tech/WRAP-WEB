@@ -27,7 +27,7 @@ export function RelatedProducts({ currentProductId, currentProduct }) {
   return (
     <section className="pt-12 sm:pt-16 border-t border-[#E5E5E3] space-y-6">
       <div className="space-y-1">
-        <h2 className="text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h2 className="type-display type-section text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           Related products
         </h2>
         <p className="text-[14px] text-[#6B6B6B]">

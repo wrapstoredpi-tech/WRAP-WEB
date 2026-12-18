@@ -99,7 +99,7 @@ export function TrackOrderPage() {
     <main className="flex-1 max-w-[800px] w-full mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-8">
       {/* Title */}
       <div className="space-y-1">
-        <h1 className="text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
+        <h1 className="type-display type-page text-[28px] font-semibold text-[#141414] tracking-[-0.01em]">
           Track order
         </h1>
         <p className="text-[14px] text-[#6B6B6B]">
