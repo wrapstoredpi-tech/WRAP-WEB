@@ -300,6 +300,7 @@ export function getPhoneImage(model = '', brand = 'Apple') {
     return '/phones/samsung-s-series.webp';
   }
 
+  if (m.includes('duo')) return '/iphone%20model%20images/iphone_duo.jpg';
   if (m.includes('air')) return '/iphone%20model%20images/iphone_air.jpg';
   if (m.includes('17e')) return '/iphone%20model%20images/iphone17e.jpg';
   if (m.includes('18')) {

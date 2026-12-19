@@ -446,12 +446,12 @@ function getModelGroup(model, brand) {
   return { key: 'older', label: 'Older', order: 10, ...OLDER_STYLE };
 }
 
-// iPhone 12 and older, Duo and unknown models have no real photo: show the name instead
+// iPhone 12 and older and unknown models have no real photo: show the name instead
 function hasRealPhoto(model, brand) {
   if (brand !== 'Apple') return true;
   const m = model.toLowerCase();
   const gen = Number((m.match(/iphone\s*(\d+)/) || [])[1]) || 0;
-  return gen >= 13 || m.includes('air');
+  return gen >= 13 || m.includes('air') || m.includes('duo');
 }
 
 function shortName(model) {
