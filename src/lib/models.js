@@ -6,10 +6,12 @@
  * Rules:
  * - Slug format: lowercase, '+' becomes '-plus', spaces & non-alphanumeric become '-'.
  * - Model resolution: matches slug against live models list (never reverses string).
- * - Model sorting: series number descending, then Pro Max / Ultra, Pro, Plus / +, Base.
+ * - Model sorting: iPhone Duo (latest release) first, then series number descending,
+ *   then Pro Max / Ultra, Pro, Plus / +, Base.
  */
 
 export const DEFAULT_APPLE_MODELS = [
+  'iPhone Duo',
   'iPhone 18 Pro Max',
   'iPhone 18 Pro',
   'iPhone 17 Pro Max',
@@ -98,8 +100,16 @@ export function getModelRank(name) {
   return 4; // base model
 }
 
+// The newest iPhone, listed ahead of every numbered series
+export function isLatestRelease(model) {
+  return /\bduo\b/i.test(String(model || ''));
+}
+
 export function sortModels(models = []) {
   return [...models].sort((a, b) => {
+    const duoA = isLatestRelease(a);
+    const duoB = isLatestRelease(b);
+    if (duoA !== duoB) return duoA ? -1 : 1;
     const numA = (String(a).match(/\d+/) || [0])[0];
     const numB = (String(b).match(/\d+/) || [0])[0];
     const nA = parseInt(numA, 10);

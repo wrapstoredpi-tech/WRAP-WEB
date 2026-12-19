@@ -7,6 +7,16 @@
 
 export const IPHONE_MODELS = [
   {
+    id: 'iphone-duo',
+    model: 'iPhone Duo',
+    brand: 'Apple',
+    image: '/iphone%20model%20images/iphone_duo.jpg',
+    series: 'Duo',
+    badge: 'New',
+    alt: 'iPhone Duo, unfolded',
+    url: '/cases/apple/iphone-duo',
+  },
+  {
     id: 'iphone-18-pro-max',
     model: 'iPhone 18 Pro Max',
     brand: 'Apple',

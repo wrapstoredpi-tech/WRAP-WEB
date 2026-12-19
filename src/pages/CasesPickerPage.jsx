@@ -300,7 +300,7 @@ export function CasesPickerPage() {
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
                 {g.items.map((item) => {
                   const isCurrent = savedPhone?.model === item.model;
-                  const isNew = g.order === 0 && activeBrand === 'Apple';
+                  const isNew = g.order <= 0 && activeBrand === 'Apple';
                   return (
                     <button
                       key={item.model}
@@ -436,6 +436,7 @@ function getModelGroup(model, brand) {
     return { key: 'other', label: 'Other Galaxy', tint: '#F1EFEB', dot: '#9A968F', order: 9 };
   }
   const m = model.toLowerCase();
+  if (m.includes('duo')) return { key: 'duo', label: 'iPhone Duo', order: -1, tint: '#F4EFE6', dot: '#C9A979' };
   let gen = Number((m.match(/iphone\s*(\d+)/) || [])[1]) || 0;
   if (!gen && m.includes('air')) gen = 17;
   if (gen >= 14 && APPLE_GEN_STYLE[gen]) {
