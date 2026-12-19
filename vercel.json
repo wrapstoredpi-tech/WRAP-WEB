@@ -1,6 +1,25 @@
 {
   "rewrites": [
     {
+      "source": "/robots.txt",
+      "destination": "/api/seo?type=robots"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/seo?type=sitemap"
+    },
+    {
+      "source": "/product/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawler|Crawler|spider|Spider|facebookexternalhit|Facebot|WhatsApp|Slack|Discord|Telegram|LinkedIn|Pinterest|Google-InspectionTool|Embedly|embedly|Quora|redditbot|vkShare|Iframely).*"
+        }
+      ],
+      "destination": "/api/seo?type=product&id=:id"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
@@ -40,5 +59,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/seo.js": {
+      "includeFiles": "dist/index.html"
+    }
+  }
 }

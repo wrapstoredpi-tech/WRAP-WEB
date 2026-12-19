@@ -3,13 +3,14 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   Package, MapPin, User, LogOut, ArrowRight, Heart, Check, Edit2,
-  Loader2, AlertCircle, ChevronDown, Truck, RotateCcw,
+  Loader2, AlertCircle, ChevronDown, Truck, RotateCcw, FileText,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatINR } from '../lib/currency';
 import { groupOrderItems, CompactComboComponentList } from '../components/cart/OrderItemsList';
 import { ORDER_STATUS_STEPS, mapDbStatusToDisplay, fetchCustomerOrderHistory, cancelCustomerPendingOrder } from '../lib/checkout';
 import { policies, getDeliveryLine } from '../config/policies';
+import { canDownloadInvoice, openInvoice } from '../lib/invoice';
 
 const OrderConfirmedScene = lazy(() => import('../components/order/OrderConfirmedScene'));
 
@@ -564,6 +565,20 @@ export function AccountPage() {
                                     {ord.refund_id ? ` • Ref: ${ord.refund_id}` : ''}
                                   </p>
                                 )}
+                              </div>
+                            )}
+
+                            {canDownloadInvoice(ord) && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] text-[12px]">
+                                <span className="text-[#6B6B6B]">Need a bill for this order?</span>
+                                <button
+                                  type="button"
+                                  onClick={() => openInvoice(ord)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-[#141414] text-[#141414] font-semibold hover:bg-[#141414] hover:text-white transition-colors cursor-pointer"
+                                >
+                                  <FileText className="w-3.5 h-3.5" />
+                                  Download invoice
+                                </button>
                               </div>
                             )}
 
