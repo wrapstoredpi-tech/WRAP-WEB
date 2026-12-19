@@ -13,8 +13,8 @@ import { ProductGrid } from '../components/home/ProductGrid';
 import { useProductsContext } from '../context/ProductsContext';
 import { deriveFilterOptions, PRICE_RANGES } from '../lib/useProducts';
 import { fetchBestSellersMap } from '../lib/productRowAdapter';
-import { selectDealOfTheDay } from '../lib/dealFeaturedAdapter';
-import { watchPinnedDealId } from '../lib/storefrontDeal';
+import { selectDeals } from '../lib/dealFeaturedAdapter';
+import { watchPinnedDealIds } from '../lib/storefrontDeal';
 import { DealOfTheDaySection } from '../components/home/DealOfTheDaySection';
 import { CustomiseBanner } from '../components/home/CustomiseBanner';
 import { setPageMeta } from '../lib/seo';
@@ -53,16 +53,16 @@ export function HomePage() {
 
   // Deal of the day: admin pin from storefront_deal, else daily rotation
   // undefined = still loading, so the banner doesn't flash a different product first
-  const [pinnedDealId, setPinnedDealId] = useState(undefined);
+  const [pinnedDealIds, setPinnedDealIds] = useState(undefined);
   // Re-checked on focus and every 30s so a new pin shows without a reload
   useEffect(() => {
-    return watchPinnedDealId(setPinnedDealId);
+    return watchPinnedDealIds(setPinnedDealIds);
   }, []);
 
-  const dealData = useMemo(() => {
-    if (pinnedDealId === undefined) return null;
-    return selectDealOfTheDay(liveProducts, pinnedDealId);
-  }, [liveProducts, pinnedDealId]);
+  const deals = useMemo(() => {
+    if (pinnedDealIds === undefined) return [];
+    return selectDeals(liveProducts, pinnedDealIds);
+  }, [liveProducts, pinnedDealIds]);
 
   // Derived Product Rows for Home Page (Featured, Combos, New Arrivals)
   // All in-stock only; each section hidden if fewer than 4 products
@@ -425,7 +425,7 @@ export function HomePage() {
           <ShopByCategoryBento />
 
           {/* Deal of the day banner (admin pin, else daily rotation; hidden when nothing qualifies) */}
-          <DealOfTheDaySection dealData={dealData} />
+          <DealOfTheDaySection deals={deals} />
 
           {/* Featured Products Showcase */}
           <FeaturedProductsSection />

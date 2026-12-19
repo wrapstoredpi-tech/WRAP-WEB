@@ -9,18 +9,18 @@ import {
 } from 'lucide-react';
 import { formatINR } from '../../lib/currency';
 import { supabase } from '../../lib/supabase';
-import { selectDealOfTheDay } from '../../lib/dealFeaturedAdapter';
-import { watchPinnedDealId, savePinnedDealId } from '../../lib/storefrontDeal';
+import { selectDeals } from '../../lib/dealFeaturedAdapter';
+import { watchPinnedDealIds, savePinnedDealIds } from '../../lib/storefrontDeal';
 
 export function AdminFeaturedTab({
   products = [],
   onRefreshProducts,
 }) {
-  const [pinnedDealId, setPinnedDealId] = useState(null);
+  const [pinnedDealIds, setPinnedDealIds] = useState([]);
   const [savingDeal, setSavingDeal] = useState(false);
 
-  // Pinned deal lives in the storefront_deal table so every visitor sees it
-  useEffect(() => watchPinnedDealId(setPinnedDealId), []);
+  // Pinned deals live in the storefront_deal table so every visitor sees them
+  useEffect(() => watchPinnedDealIds(setPinnedDealIds), []);
   const [search, setSearch] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
   const [updatingProductIds, setUpdatingProductIds] = useState(new Set());
@@ -82,20 +82,26 @@ export function AdminFeaturedTab({
     }
   };
 
+  // Pin or unpin one product. Several pins show as a scrolling row of deal banners.
   const handlePinDeal = async (productId) => {
     if (savingDeal) return;
-    const previousId = pinnedDealId;
-    const newId = pinnedDealId === productId ? null : productId;
-    setPinnedDealId(newId);
+    const previous = pinnedDealIds;
+    const isPinned = previous.includes(productId);
+    const next = isPinned ? previous.filter((id) => id !== productId) : [...previous, productId];
+    setPinnedDealIds(next);
     setSavingDeal(true);
     try {
-      await savePinnedDealId(newId);
+      await savePinnedDealIds(next);
       showNotification(
-        newId ? 'Deal of the Day updated on the storefront' : 'Deal of the Day reset to daily discount rotation'
+        next.length === 0
+          ? 'Deal of the Day reset to daily discount rotation'
+          : isPinned
+          ? `Removed from Deal of the Day (${next.length} pinned)`
+          : `Added to Deal of the Day (${next.length} pinned)`
       );
     } catch (err) {
       console.error('Error saving Deal of the Day:', err);
-      setPinnedDealId(previousId);
+      setPinnedDealIds(previous);
       showNotification(`Failed to update Deal of the Day: ${err.message || 'Database error'}`);
     } finally {
       setSavingDeal(false);
@@ -108,9 +114,13 @@ export function AdminFeaturedTab({
   }, [products, optimisticOverrides]);
 
   // Same selection the storefront uses, so this card shows what customers see
-  const liveDeal = useMemo(() => selectDealOfTheDay(products, pinnedDealId), [products, pinnedDealId]);
-  const activeDealProduct = liveDeal?.product || null;
-  const pinnedNotShown = Boolean(pinnedDealId) && activeDealProduct?.id !== pinnedDealId;
+  const liveDeals = useMemo(() => selectDeals(products, pinnedDealIds), [products, pinnedDealIds]);
+  const shownIds = new Set(liveDeals.map((d) => d.product.id));
+  const pinnedNotShown = pinnedDealIds
+    .filter((id) => !shownIds.has(id))
+    .map((id) => products.find((p) => p.id === id))
+    .filter(Boolean);
+  const isRotation = pinnedDealIds.length === 0 || pinnedNotShown.length === pinnedDealIds.length;
 
   const filteredProducts = products.filter((p) => {
     if (!search.trim()) return true;
@@ -251,57 +261,76 @@ export function AdminFeaturedTab({
                 </div>
                 <div>
                   <h3 className="text-[14px] font-semibold text-[#141414]">Deal of the Day</h3>
-                  <span className="text-[11px] text-[#6B6B6B]">Daily discounted item banner</span>
+                  <span className="text-[11px] text-[#6B6B6B]">
+                    {liveDeals.length > 1 ? `${liveDeals.length} deals scroll on the home page` : 'Daily discounted item banner'}
+                  </span>
                 </div>
               </div>
-              {pinnedDealId && (
+              {pinnedDealIds.length > 0 && (
                 <span className="text-[11px] font-semibold text-[#B0521F] bg-[#B0521F]/10 px-2 py-0.5 rounded-[4px]">
-                  Pinned by Admin
+                  {pinnedDealIds.length} pinned
                 </span>
               )}
             </div>
 
-            {activeDealProduct && (
-              <div className="flex items-center gap-4 p-3 bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] mt-3">
-                <img
-                  src={activeDealProduct.image_url}
-                  alt={activeDealProduct.name}
-                  className="w-16 h-20 object-cover rounded-[4px] border border-[#E5E5E3] bg-white shrink-0"
-                />
-                <div className="flex-1 min-w-0">
-                  <span className="text-[11px] uppercase tracking-wider text-[#6B6B6B] font-medium">
-                    {activeDealProduct.category}
-                  </span>
-                  <h4 className="text-[14px] font-semibold text-[#141414] truncate">
-                    {activeDealProduct.name}
-                  </h4>
-                  <div className="flex items-baseline gap-2 mt-1">
-                    <span className="text-[15px] font-semibold text-[#141414] tabular-nums">
-                      {formatINR(activeDealProduct.selling_price)}
+            <div className="mt-3 space-y-2 max-h-[420px] overflow-y-auto pr-1">
+              {liveDeals.map(({ product: deal }) => (
+                <div
+                  key={deal.id}
+                  className="flex items-center gap-4 p-3 bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px]"
+                >
+                  <img
+                    src={deal.image_url}
+                    alt={deal.name}
+                    className="w-14 h-16 object-cover rounded-[4px] border border-[#E5E5E3] bg-white shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <span className="text-[11px] uppercase tracking-wider text-[#6B6B6B] font-medium">
+                      {deal.category}
                     </span>
-                    {activeDealProduct.mrp > activeDealProduct.selling_price && (
-                      <span className="text-[12px] text-[#6B6B6B] line-through tabular-nums">
-                        {formatINR(activeDealProduct.mrp)}
+                    <h4 className="text-[14px] font-semibold text-[#141414] truncate">{deal.name}</h4>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className="text-[15px] font-semibold text-[#141414] tabular-nums">
+                        {formatINR(deal.selling_price)}
                       </span>
-                    )}
+                      {deal.mrp > deal.selling_price && (
+                        <span className="text-[12px] text-[#6B6B6B] line-through tabular-nums">
+                          {formatINR(deal.mrp)}
+                        </span>
+                      )}
+                    </div>
                   </div>
+                  {pinnedDealIds.includes(deal.id) ? (
+                    <button
+                      type="button"
+                      onClick={() => handlePinDeal(deal.id)}
+                      disabled={savingDeal}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium rounded-[4px] border border-[#F3C9C4] text-[#C0392B] hover:bg-[#FDF1F0] cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-[#6B6B6B] shrink-0">Today's auto pick</span>
+                  )}
                 </div>
-              </div>
-            )}
+              ))}
+            </div>
           </div>
 
-          {pinnedNotShown && (
+          {pinnedNotShown.length > 0 && (
             <div className="text-[12px] text-[#B0521F] bg-[#B0521F]/10 rounded-[4px] px-3 py-2 mb-3">
-              The pinned product isn't shown because it is out of stock, hidden, or less than 5% off. The storefront is using today's automatic pick instead.
+              Not shown (out of stock, hidden, or less than 5% off): {pinnedNotShown.map((p) => p.name).join(', ')}.
+              {isRotation && " The storefront is using today's automatic pick instead."}
             </div>
           )}
-          {!activeDealProduct && (
+          {liveDeals.length === 0 && (
             <div className="text-[12px] text-[#6B6B6B] mb-3">
               No in-stock product is at least 5% off, so the Deal of the Day banner is hidden on the storefront.
             </div>
           )}
           <div className="text-[12px] text-[#6B6B6B] pt-3 border-t border-[#E5E5E3]">
-            Pin a product below (at least 5% off and in stock) to show it as the Deal of the Day banner on the home page. Unpin it to rotate a discounted product each day.
+            Pin one or more products below (at least 5% off and in stock). One pin shows a single banner; several pins scroll as a row of deal banners on the home page, in the order you pinned them. Unpin all to rotate a discounted product each day.
           </div>
         </div>
       </div>
@@ -345,7 +374,7 @@ export function AdminFeaturedTab({
             <tbody className="divide-y divide-[#E5E5E3]">
               {filteredProducts.map((p) => {
                 const isFeatured = getIsFeatured(p);
-                const isPinnedDeal = pinnedDealId === p.id;
+                const isPinnedDeal = pinnedDealIds.includes(p.id);
                 const isUpdatingThis = updatingProductIds.has(p.id);
 
                 return (
@@ -411,7 +440,7 @@ export function AdminFeaturedTab({
                             : 'border border-[#E5E5E3] hover:border-[#B0521F] text-[#141414] bg-white'
                         }`}
                       >
-                        <Tag className="w-3 h-3 text-[#B0521F]" />
+                        <Tag className={`w-3 h-3 ${isPinnedDeal ? 'text-white' : 'text-[#B0521F]'}`} />
                         <span>{isPinnedDeal ? 'Pinned Deal' : 'Pin Deal'}</span>
                       </button>
                     </td>

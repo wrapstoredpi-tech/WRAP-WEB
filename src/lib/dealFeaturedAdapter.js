@@ -125,6 +125,30 @@ export function selectDealOfTheDay(products, pinnedProductId = null) {
 }
 
 /**
+ * Select every Deal of the Day to show:
+ * - the admin-pinned products that are still eligible, in pin order
+ * - if none of them is eligible, one product from the daily rotation
+ * Returns [] when nothing qualifies (section hides).
+ */
+export function selectDeals(products, pinnedProductIds = []) {
+  if (!products || products.length === 0) return [];
+  const pinned = [];
+  const ids = Array.isArray(pinnedProductIds) ? pinnedProductIds : [];
+  if (ids.length > 0) {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    for (const id of ids) {
+      const p = byId.get(id);
+      if (!p || !isBaseEligible(p)) continue;
+      const pricing = getProductPricing(p);
+      if (pricing.percentOff >= 5) pinned.push({ product: p, ...pricing });
+    }
+  }
+  if (pinned.length > 0) return pinned;
+  const rotation = selectDealOfTheDay(products, null);
+  return rotation ? [rotation] : [];
+}
+
+/**
  * Select the Featured Spotlight product:
  * - Base visibility and stock rules
  * - Exclude product used in Deal section
