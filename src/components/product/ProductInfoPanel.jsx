@@ -19,6 +19,7 @@ import { resolveColorStyle, getValidColors, isRealColor } from '../../lib/colors
 import { policies } from '../../config/policies';
 import { combosOrderable, store } from '../../config/store';
 import { CompleteYourSetup } from './CompleteYourSetup';
+import { DeliveryEstimate } from './DeliveryEstimate';
 import { ProductAccordions } from './ProductAccordions';
 
 /**
@@ -708,6 +709,11 @@ export function ProductInfoPanel({
           </button>
         )}
       </div>
+
+      {/* 6b. Check delivery: PIN code -> shipping fee + estimated delivery date */}
+      {!isOutOfStock && !(isCombo && (product.empty_intersection || !combosOrderable)) && (
+        <DeliveryEstimate />
+      )}
 
       {/* 7. Accordions: Product details, Compatible models, Delivery and returns.
           Right under the stock line on mobile (Add to Bag is the sticky bar there),

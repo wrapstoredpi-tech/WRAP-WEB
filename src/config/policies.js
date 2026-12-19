@@ -3,8 +3,8 @@ import { store } from './store.js';
 export const policies = {
   mode: 'recommended',            // 'recommended' or 'strict'
   delivery: {
-    tn: { label: 'Tamil Nadu', text: '2 to 4 days' },
-    other: { label: 'Other states', text: 'Up to 1 week' },
+    tn: { label: 'Tamil Nadu', text: '2 to 4 days', minDays: 2, maxDays: 4 },
+    other: { label: 'Other states', text: 'Up to 1 week', minDays: null, maxDays: 7 },
     countedFrom: 'the day your order is confirmed',     // TODO owner: confirmation or dispatch?
     homeState: 'Tamil Nadu',
   },
