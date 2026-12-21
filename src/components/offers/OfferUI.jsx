@@ -13,7 +13,7 @@ export function OfferBadge({ product, className = '' }) {
       className={`inline-flex items-center gap-1 bg-[#B0521F] text-white text-[10px] sm:text-[11px] font-semibold px-1.5 sm:px-2 py-0.5 rounded-[4px] uppercase tracking-wider whitespace-nowrap ${className}`}
       title={describeOffer(offer)}
     >
-      <Gift className="w-3 h-3" aria-hidden="true" />
+      <Gift className="hidden sm:block w-3 h-3" aria-hidden="true" />
       {offerBadge(offer)}
     </span>
   );
