@@ -125,13 +125,17 @@ export function ProductCard({
       {/* Photo container with compact 1:1 aspect ratio on #F4F3F0 */}
       <div className="relative aspect-square w-full bg-[#F4F3F0] overflow-hidden">
         {/* Optional New / Category Badge */}
-        {badge && (
-          <span className="absolute top-2 left-2 z-10 bg-[#141414] text-white text-[10px] sm:text-[11px] font-semibold px-1.5 sm:px-2 py-0.5 rounded-[4px] uppercase tracking-wider">
-            {badge}
-          </span>
+        {/* Top-left tags: New / category badge, then the live offer (wraps under it if narrow) */}
+        {(badge || !product.is_combo) && (
+          <div className="absolute top-2 left-2 right-10 sm:right-11 z-10 flex flex-wrap items-center gap-1 pointer-events-none">
+            {badge && (
+              <span className="bg-[#141414] text-white text-[10px] sm:text-[11px] font-semibold px-1.5 sm:px-2 py-0.5 rounded-[4px] uppercase tracking-wider">
+                {badge}
+              </span>
+            )}
+            {!product.is_combo && <OfferBadge product={product} />}
+          </div>
         )}
-
-        {!product.is_combo && <OfferBadge product={product} className="absolute bottom-2 left-2 z-10" />}
 
         {product.is_combo ? (
           <div className="w-full h-full p-2 flex items-center justify-center">
