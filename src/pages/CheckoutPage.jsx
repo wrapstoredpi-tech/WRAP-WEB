@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, ArrowLeft, Lock, X, ShieldCheck, Truck, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { useCart, useHydratedCart } from '../context/CartContext';
+import { OfferSummaryRows } from '../components/offers/OfferUI';
 import { useProductsContext } from '../context/ProductsContext';
 import { useAuth } from '../context/AuthContext';
 import { AuthForm } from '../components/auth/AuthForm';
@@ -20,7 +21,7 @@ const LOCAL_STORAGE_USER_KEY = 'wrapstore_checkout_user_v2';
 export function CheckoutPage() {
   const { products } = useProductsContext();
   const { clearCart, appliedCoupon, setAppliedCoupon, removeCoupon } = useCart();
-  const { items, subtotal } = useHydratedCart(products);
+  const { items, subtotal, offerDiscount = 0, appliedOffers = [] } = useHydratedCart(products);
   const navigate = useNavigate();
   const formRef = useRef(null);
 
@@ -218,7 +219,7 @@ export function CheckoutPage() {
       : 0;
   const checkoutTotal = Math.max(
     0,
-    Math.round((subtotal - couponDiscountAmount + effectiveShippingFee) * 100) / 100
+    Math.round((subtotal - offerDiscount - couponDiscountAmount + effectiveShippingFee) * 100) / 100
   );
 
   // Calculate total savings (MRP minus selling price)
@@ -618,6 +619,7 @@ export function CheckoutPage() {
                   <span>Shipping ({fields.state})</span>
                   <span className="text-[#141414] font-semibold tabular-nums">{formatINR(effectiveShippingFee)}</span>
                 </div>
+                <OfferSummaryRows appliedOffers={appliedOffers} textSize="text-[inherit]" />
                 {appliedCoupon?.code && (
                   <div className="flex justify-between text-emerald-700 font-medium">
                     <span>Coupon ({appliedCoupon.code})</span>
@@ -1102,6 +1104,7 @@ export function CheckoutPage() {
                   </span>
                 </div>
 
+                <OfferSummaryRows appliedOffers={appliedOffers} textSize="text-[inherit]" />
                 {appliedCoupon?.code && (
                   <div className="flex justify-between text-emerald-700 font-medium">
                     <span>Coupon ({appliedCoupon.code})</span>

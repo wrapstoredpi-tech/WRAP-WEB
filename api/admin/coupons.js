@@ -1,12 +1,18 @@
 import { serverSupabase } from '../_lib/supabase.js';
 import { requireAdminUser, applyAdminCors } from '../_lib/adminAuth.js';
 import { sanitizeCouponPayload } from '../_lib/coupons.js';
+import { createAdminOffersHandler } from '../_lib/adminOffers.js';
 
 export function createAdminCouponsHandler({
   db = serverSupabase,
   authenticateAdmin = requireAdminUser,
 } = {}) {
+  const offersHandler = createAdminOffersHandler({ db, authenticateAdmin });
   return async function handler(req, res) {
+    // Product offers share this function (Vercel function count): /api/admin/coupons?kind=offers
+    if (req.query?.kind === 'offers') {
+      return offersHandler(req, res);
+    }
     if (applyAdminCors(req, res)) {
       return;
     }

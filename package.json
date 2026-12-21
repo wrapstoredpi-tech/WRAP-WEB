@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
+    "test": "SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_SERVICE_ROLE_KEY=test-only node --test \"shared/**/*.test.js\" \"api/**/*.test.js\"",
     "preview": "vite preview"
   },
   "dependencies": {

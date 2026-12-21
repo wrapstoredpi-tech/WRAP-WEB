@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useCart, useHydratedCart } from '../context/CartContext';
 import { CouponOffersBox } from '../components/cart/CouponOffersBox';
+import { OfferNudge, OfferSummaryRows, LineOfferNote } from '../components/offers/OfferUI';
 import { useProductsContext } from '../context/ProductsContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { usePhoneContext } from '../context/PhoneContext';
@@ -62,11 +63,15 @@ export function CartPage() {
     shippingFee,
     estimatedTotal,
     hasStockWarnings,
+    offerDiscount = 0,
+    appliedOffers = [],
+    offerNudges = [],
   } = useHydratedCart(products);
 
   const totalBeforeShipping = Math.max(
     0,
     subtotal -
+      offerDiscount -
       (appliedCoupon?.discount_type !== 'free_shipping'
         ? Number(appliedCoupon?.discountAmount || 0)
         : 0)
@@ -235,6 +240,9 @@ export function CartPage() {
         
         {/* LEFT COLUMN: Items List */}
         <div className="w-full space-y-4 min-w-0">
+          {/* Offer nudge: "Add 1 more to unlock …" */}
+          <OfferNudge nudges={offerNudges} />
+
           {/* Stock Warnings Banner */}
           {hasStockWarnings && (
             <div className="p-3.5 bg-[#F9EDE7] border border-[#B0521F] rounded-[6px] text-[#141414] flex items-start gap-3">
@@ -361,6 +369,7 @@ export function CartPage() {
                           <p className="text-[11px] text-[#737373]">
                             {formatINR(sellingPrice)} each
                           </p>
+                          <LineOfferNote amount={line.offerDiscount} />
                         </div>
                       </div>
 
@@ -488,6 +497,8 @@ export function CartPage() {
                   Calculated at checkout
                 </span>
               </div>
+
+              <OfferSummaryRows appliedOffers={appliedOffers} />
 
               {appliedCoupon?.code && (
                 <div className="flex justify-between items-center text-emerald-700 font-medium">

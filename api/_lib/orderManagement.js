@@ -96,6 +96,7 @@ export function normalizeOrderItems(rawItems = []) {
       unit_price: unitPrice,
       price: unitPrice,
       line_total: Number(it.line_total ?? unitPrice * qty),
+      offer_discount: Number(it.offer_discount || 0),
       is_combo: Boolean(it.is_combo || it.product_type === 'combo'),
       combo_id: it.combo_id || null,
       custom_image_path: it.custom_image_path || null,
@@ -151,6 +152,12 @@ export function sanitizeCustomerOrder(order, historyRows = []) {
     shipping_address: order.shipping_address,
     shipping_state: order.shipping_state,
     subtotal: Number(order.subtotal || 0),
+    discount_amount: Number(order.discount_amount || 0),
+    offer_discount_amount: Number(order.offer_discount_amount || 0),
+    applied_offers: Array.isArray(order.applied_offers)
+      ? order.applied_offers.map((o) => ({ name: o.name, discount: Number(o.discount || 0) }))
+      : [],
+    coupon_code: order.coupon_code || null,
     shippingFee: Number(order.shipping_amount || 0),
     shipping_amount: Number(order.shipping_amount || 0),
     total: Number(order.grand_total || 0),

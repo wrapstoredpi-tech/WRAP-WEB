@@ -243,8 +243,11 @@ export function createOrderHandler({
             amount: razorpayAmount,
             currency: 'INR',
             subtotal: validatedCart.subtotal,
-            shippingFee: validatedCart.shippingFee,
-            total: validatedCart.grandTotal,
+            offerDiscount: validatedCart.offerDiscount || 0,
+            appliedOffers: validatedCart.appliedOffers || [],
+            couponDiscount: appliedCoupon?.discountAmount || 0,
+            shippingFee: appliedCoupon ? appliedCoupon.shippingFee : validatedCart.shippingFee,
+            total: finalGrandTotal,
             contact: {
               name: cleanName,
               email: cleanEmail || '',

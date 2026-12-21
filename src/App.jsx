@@ -5,6 +5,7 @@ import { Footer } from './components/layout/Footer';
 import { FloatingWhatsApp } from './components/layout/FloatingWhatsApp';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { OffersProvider } from './context/OffersContext';
 import { ProductsProvider } from './context/ProductsContext';
 import { PhoneProvider } from './context/PhoneContext';
 import { IntroProvider } from './context/IntroContext';
@@ -256,6 +257,7 @@ export function App() {
       <RouterComponent {...routerProps}>
         <IntroProvider>
           <AuthProvider>
+            <OffersProvider>
             <CartProvider>
               <ProductsProvider>
                 <FavoritesProvider>
@@ -267,6 +269,7 @@ export function App() {
                 </FavoritesProvider>
               </ProductsProvider>
             </CartProvider>
+            </OffersProvider>
           </AuthProvider>
         </IntroProvider>
       </RouterComponent>

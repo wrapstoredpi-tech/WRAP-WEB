@@ -35,6 +35,7 @@ export function createCouponValidateHandler({ db = serverSupabase } = {}) {
         discountAmount: result.discountAmount,
         shippingFee: result.shippingFee,
         subtotal: result.subtotal,
+        offerDiscount: result.offerDiscount,
         grandTotal: result.grandTotal,
       });
     } catch (err) {

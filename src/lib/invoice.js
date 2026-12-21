@@ -26,6 +26,19 @@ export function buildInvoiceHtml(order) {
   const shipping = Number(order.shipping_amount ?? order.shippingFee ?? 0);
   const total = Number(order.grand_total ?? order.total ?? 0);
   const discount = Math.max(0, Math.round((subtotal + shipping - total) * 100) / 100);
+  // Split the discount into offer lines (Buy X Get Y, bundles) and the coupon
+  const offers = Array.isArray(order.applied_offers) ? order.applied_offers.filter((o) => Number(o.discount) > 0) : [];
+  const offerTotal = Math.min(
+    discount,
+    Number(order.offer_discount_amount || offers.reduce((s, o) => s + Number(o.discount || 0), 0))
+  );
+  const otherDiscount = Math.max(0, Math.round((discount - offerTotal) * 100) / 100);
+  const discountRows = [
+    ...offers.map((o) => `<div><span>Offer: ${esc(o.name)}</span><span>−${money(o.discount)}</span></div>`),
+    otherDiscount > 0
+      ? `<div><span>${order.coupon_code ? `Coupon (${esc(order.coupon_code)})` : 'Discount'}</span><span>−${money(otherDiscount)}</span></div>`
+      : '',
+  ].join('');
   const date = order.payment_verified_at || order.created_at || order.createdAt;
   const dateText = date
     ? new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -36,9 +49,10 @@ export function buildInvoiceHtml(order) {
   const rows = items
     .map((it, i) => {
       const details = [it.mobile_model || it.selected_model, it.color].filter(Boolean).join(' · ');
+      const offerNote = Number(it.offer_discount) > 0 ? `<div class="sub off">Offer −${money(it.offer_discount)}</div>` : '';
       return `<tr>
         <td>${i + 1}</td>
-        <td><div class="nm">${esc(it.product_name || it.name)}</div>${details ? `<div class="sub">${esc(details)}</div>` : ''}</td>
+        <td><div class="nm">${esc(it.product_name || it.name)}</div>${details ? `<div class="sub">${esc(details)}</div>` : ''}${offerNote}</td>
         <td class="r">${esc(it.quantity)}</td>
         <td class="r">${money(it.unit_price ?? it.price)}</td>
         <td class="r">${money(it.line_total)}</td>
@@ -61,9 +75,10 @@ export function buildInvoiceHtml(order) {
   table{width:100%;border-collapse:collapse;margin-top:8px}
   th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6B6B6B;text-align:left;border-bottom:1px solid #E5E5E3;padding:8px 6px}
   td{border-bottom:1px solid #F0EFEC;padding:9px 6px;vertical-align:top}
-  .nm{font-weight:500} .sub{color:#6B6B6B;font-size:12px}
+  .nm{font-weight:500} .sub{color:#6B6B6B;font-size:12px} .sub.off{color:#047857;font-weight:600}
   .totals{margin-left:auto;width:280px;margin-top:12px}
   .totals div{display:flex;justify-content:space-between;padding:4px 0}
+  .totals .save{color:#047857;font-weight:600}
   .totals .grand{border-top:2px solid #141414;margin-top:6px;padding-top:8px;font-weight:700;font-size:15px}
   footer{margin-top:32px;border-top:1px solid #E5E5E3;padding-top:12px;font-size:12px;color:#6B6B6B}
   .bar{max-width:720px;margin:0 auto 16px;display:flex;justify-content:flex-end}
@@ -104,7 +119,8 @@ export function buildInvoiceHtml(order) {
   </table>
   <div class="totals">
     <div><span>Subtotal</span><span>${money(subtotal)}</span></div>
-    ${discount > 0 ? `<div><span>Discount</span><span>−${money(discount)}</span></div>` : ''}
+    ${discountRows}
+    ${discount > 0 ? `<div class="save"><span>You saved</span><span>${money(discount)}</span></div>` : ''}
     <div><span>Shipping</span><span>${shipping > 0 ? money(shipping) : 'Free'}</span></div>
     <div class="grand"><span>Total paid</span><span>${money(total)}</span></div>
   </div>

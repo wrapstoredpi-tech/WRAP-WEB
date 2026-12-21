@@ -1,5 +1,6 @@
 import { serverSupabase } from './supabase.js';
 import { CUSTOM_CASE_PRODUCT_CODE, isValidCustomImagePath, customImageExists } from './customCase.js';
+import { loadActiveOffers, priceVerifiedItemsWithOffers } from './offers.js';
 
 export const INDIAN_STATES = [
   'Andaman and Nicobar Islands',
@@ -77,7 +78,11 @@ function makeHttpError(message, statusCode = 400, code = null) {
  * Validates cart items against real database prices and stock levels.
  * Prevents client-side price tampering and aggregates overlapping product demand across lines.
  */
-export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nadu', { db = serverSupabase } = {}) {
+export async function validateAndCalculateCart(
+  items = [],
+  rawState = 'Tamil Nadu',
+  { db = serverSupabase, offers = null, now = Date.now() } = {}
+) {
   if (!Array.isArray(items) || items.length === 0) {
     throw makeHttpError('Cart is empty.', 400, 'EMPTY_CART');
   }
@@ -107,7 +112,7 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
   if (productIds.length > 0) {
     const { data: prods, error: pErr } = await db
       .from('products')
-      .select('id, name, product_id, selling_price, current_stock, is_active, online_visible, approval_status, mobile_brand, mobile_model')
+      .select('id, name, product_id, selling_price, current_stock, is_active, online_visible, approval_status, mobile_brand, mobile_model, category_id, subcategory_id, collection')
       .in('id', [...new Set(productIds)]);
 
     if (pErr) {
@@ -338,6 +343,10 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
         gst_pct: 18,
         line_total: lineTotal,
         custom_image_path: customImagePath,
+        // Used only for offer matching; not written to online_order_items
+        category_id: product.category_id || null,
+        subcategory_id: product.subcategory_id || null,
+        collection: product.collection || null,
       });
     }
   }
@@ -355,12 +364,25 @@ export async function validateAndCalculateCart(items = [], rawState = 'Tamil Nad
     }
   }
 
-  const grandTotal = subtotal + shippingFee;
-  const gstAmount = Math.round((subtotal * 0.18) / 1.18);
+  // Product offers (Buy X Get Y, bundles, qty discounts) priced on trusted DB prices
+  const activeOffers = Array.isArray(offers) ? offers : await loadActiveOffers({ db });
+  const offerResult = priceVerifiedItemsWithOffers(verifiedItems, activeOffers, { now });
+  verifiedItems.forEach((it, idx) => {
+    it.offer_discount = offerResult.lineDiscounts[String(idx)] || 0;
+  });
+  const offerDiscount = offerResult.discount;
+  const netSubtotal = Math.round((subtotal - offerDiscount) * 100) / 100;
+
+  const grandTotal = Math.round((netSubtotal + shippingFee) * 100) / 100;
+  const gstAmount = Math.round((netSubtotal * 0.18) / 1.18);
 
   return {
     verifiedItems,
     subtotal,
+    offerDiscount,
+    appliedOffers: offerResult.applied,
+    offersAllowCoupons: offerResult.allowCoupons,
+    blockingOffer: offerResult.blockingOffer,
     shippingFee,
     grandTotal,
     gstAmount,
@@ -470,7 +492,9 @@ export async function createPendingInternalOrder(
   { contact, delivery, validatedCart, onlineUserId = null, coupon = null },
   { db = serverSupabase } = {}
 ) {
-  const effectiveDiscount = coupon ? Math.max(0, Number(coupon.discountAmount || 0)) : 0;
+  const offerDiscount = Math.max(0, Number(validatedCart.offerDiscount || 0));
+  const couponDiscount = coupon ? Math.max(0, Number(coupon.discountAmount || 0)) : 0;
+  const effectiveDiscount = Math.round((offerDiscount + couponDiscount) * 100) / 100;
   const effectiveShipping = coupon
     ? Math.max(0, Number(coupon.shippingFee ?? validatedCart.shippingFee))
     : validatedCart.shippingFee;
@@ -496,6 +520,20 @@ export async function createPendingInternalOrder(
     notes: notesSummary,
     subtotal: validatedCart.subtotal,
     discount_amount: effectiveDiscount,
+    // Offer columns are only sent when an offer applied, so checkout keeps working
+    // on a database where the product_offers migration has not been applied.
+    ...(offerDiscount > 0
+      ? {
+          offer_discount_amount: offerDiscount,
+          applied_offers: (validatedCart.appliedOffers || []).map((o) => ({
+            offerId: o.offerId,
+            name: o.name,
+            offerType: o.offerType,
+            discount: o.discount,
+            units: o.units,
+          })),
+        }
+      : {}),
     coupon_id: coupon?.id || null,
     coupon_code: coupon?.code || null,
     gst_amount: validatedCart.gstAmount,
@@ -538,6 +576,7 @@ export async function createPendingInternalOrder(
     gst_pct: 18,
     line_total: it.line_total,
     ...(it.custom_image_path ? { custom_image_path: it.custom_image_path } : {}),
+    ...(Number(it.offer_discount) > 0 ? { offer_discount: it.offer_discount } : {}),
   }));
 
   const { data: insertedItems, error: itemsErr } = await db
@@ -729,7 +768,11 @@ export async function finalizePaidOrder(
       p_coupon_id: order.coupon_id,
       p_coupon_code: order.coupon_code || '',
       p_customer_id: order.customer_id || null,
-      p_discount_amount: Number(order.discount_amount || 0),
+      // discount_amount also holds offer savings; the coupon's share is the rest
+      p_discount_amount: Math.max(
+        0,
+        Number(order.discount_amount || 0) - Number(order.offer_discount_amount || 0)
+      ),
     });
     if (redeemErr) {
       console.error('[orders.js] Coupon redemption RPC error:', redeemErr.message);

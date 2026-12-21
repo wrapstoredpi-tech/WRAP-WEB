@@ -10,6 +10,7 @@ import { ComboThumbnail } from '../cart/ComboThumbnail';
 import { getComboImage, modelToSlug } from '../../lib/models';
 import { combosOrderable } from '../../config/store';
 import { flyToBag } from '../../lib/motion';
+import { OfferBadge } from '../offers/OfferUI';
 
 export function ProductCard({
   product,
@@ -129,6 +130,8 @@ export function ProductCard({
             {badge}
           </span>
         )}
+
+        {!product.is_combo && <OfferBadge product={product} className="absolute bottom-2 left-2 z-10" />}
 
         {product.is_combo ? (
           <div className="w-full h-full p-2 flex items-center justify-center">

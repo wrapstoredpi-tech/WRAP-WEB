@@ -7,6 +7,7 @@ import { AdminOrdersTab } from '../components/admin/AdminOrdersTab';
 import { AdminHeroTab } from '../components/admin/AdminHeroTab';
 import { AdminFeaturedTab } from '../components/admin/AdminFeaturedTab';
 import { AdminOffersTab } from '../components/admin/AdminOffersTab';
+import { AdminProductOffersTab } from '../components/admin/AdminProductOffersTab';
 import { AdminProductsTab } from '../components/admin/AdminProductsTab';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 import {
@@ -426,7 +427,12 @@ export function AdminPage() {
         )}
 
         {activeTab === 'offers' && (
-          <AdminOffersTab products={products} />
+          <div className="space-y-10">
+            <AdminProductOffersTab products={products} />
+            <div className="border-t border-[#E5E5E3] pt-8">
+              <AdminOffersTab products={products} />
+            </div>
+          </div>
         )}
 
         {activeTab === 'products' && (

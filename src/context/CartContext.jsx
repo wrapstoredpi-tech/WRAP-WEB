@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useMemo } from '
 import ProductsContext from './ProductsContext';
 import { isRealColor, getValidColors } from '../lib/colors';
 import { getShippingFee } from '../config/policies';
+import OffersContext from './OffersContext';
+import { applyOffers } from '../../shared/offerEngine.js';
 
 const CartContext = createContext(undefined);
 const LOCAL_STORAGE_KEY = 'wrapstore_cart_items_v4';
@@ -200,6 +202,8 @@ export function useCart() {
 export function useHydratedCart(products = []) {
   const { cartItems } = useCart();
   const productsCtx = useContext(ProductsContext);
+  const offersCtx = useContext(OffersContext);
+  const liveOffers = offersCtx?.offers;
   const customCaseProduct = productsCtx?.customCaseProduct || null;
 
   const productMap = useMemo(() => {
@@ -418,13 +422,44 @@ export function useHydratedCart(products = []) {
     return 'Tamil Nadu';
   })();
 
+  // Product offers preview (same engine the server uses at checkout)
+  const offerPricing = useMemo(() => {
+    const lines = items
+      .filter((it) => !it.isUnavailable)
+      .map((it) => ({
+        key: it.lineId,
+        productId: it.productId,
+        categoryId: it.product?.category_id || null,
+        subcategoryId: it.product?.subcategory_id || null,
+        collection: it.product?.collection || null,
+        unitPrice: Number(it.product?.selling_price) || 0,
+        quantity: Number(it.quantity) || 0,
+        isCombo: Boolean(it.is_combo || it.product?.is_combo),
+      }));
+    return applyOffers(lines, liveOffers || []);
+  }, [items, liveOffers]);
+
+  const itemsWithOffers = useMemo(
+    () =>
+      offerPricing.discount > 0
+        ? items.map((it) => ({ ...it, offerDiscount: offerPricing.lineDiscounts[it.lineId] || 0 }))
+        : items,
+    [items, offerPricing]
+  );
+
+  const offerDiscount = offerPricing.discount;
   const baseShippingFee = items.length === 0 ? 0 : getShippingFee(defaultSavedState);
-  const estimatedTotal = subtotal + baseShippingFee;
+  const estimatedTotal = subtotal - offerDiscount + baseShippingFee;
   const hasStockWarnings = items.some((item) => item.stockWarning || item.isUnavailable);
 
   return {
-    items,
+    items: itemsWithOffers,
     subtotal,
+    offerDiscount,
+    appliedOffers: offerPricing.applied,
+    offerNudges: offerPricing.nudges,
+    offersAllowCoupons: offerPricing.allowCoupons,
+    blockingOffer: offerPricing.blockingOffer,
     shippingFee: baseShippingFee,
     estimatedTotal,
     hasStockWarnings,

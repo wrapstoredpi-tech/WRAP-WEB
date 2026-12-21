@@ -133,7 +133,17 @@ export async function validateCouponForCart(
     }
   }
 
-  if (validatedCart.subtotal < Number(coupon.min_order_value || 0)) {
+  const offerDiscount = Math.max(0, Number(validatedCart.offerDiscount || 0));
+  if (offerDiscount > 0 && validatedCart.offersAllowCoupons === false) {
+    const offerName = validatedCart.blockingOffer?.name || 'the offer in your bag';
+    return {
+      valid: false,
+      error: `Coupons can't be used together with "${offerName}". Your offer saving is already applied.`,
+    };
+  }
+  const netSubtotal = Math.max(0, Math.round((validatedCart.subtotal - offerDiscount) * 100) / 100);
+
+  if (netSubtotal < Number(coupon.min_order_value || 0)) {
     return {
       valid: false,
       error: `Minimum order value of ₹${Number(coupon.min_order_value).toLocaleString('en-IN')} is required.`,
@@ -155,7 +165,8 @@ export async function validateCouponForCart(
   });
 
   const eligibleSubtotal = eligibleItems.reduce(
-    (sum, item) => sum + Number(item.line_total ?? item.lineTotal ?? 0),
+    (sum, item) =>
+      sum + Number(item.line_total ?? item.lineTotal ?? 0) - Number(item.offer_discount || 0),
     0
   );
 
@@ -184,8 +195,8 @@ export async function validateCouponForCart(
   discountAmount = Math.max(0, Math.round(discountAmount * 100) / 100);
   const discountedSubtotal =
     coupon.discount_type === 'free_shipping'
-      ? validatedCart.subtotal
-      : Math.max(0, Math.round((validatedCart.subtotal - discountAmount) * 100) / 100);
+      ? netSubtotal
+      : Math.max(0, Math.round((netSubtotal - discountAmount) * 100) / 100);
   const grandTotal = Math.max(0, Math.round((discountedSubtotal + shippingFee) * 100) / 100);
 
   return {
@@ -203,6 +214,7 @@ export async function validateCouponForCart(
     discountAmount,
     shippingFee,
     subtotal: validatedCart.subtotal,
+    offerDiscount,
     grandTotal,
     validatedCart,
   };

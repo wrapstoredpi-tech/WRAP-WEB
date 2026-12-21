@@ -20,6 +20,7 @@ import { policies } from '../../config/policies';
 import { combosOrderable, store } from '../../config/store';
 import { CompleteYourSetup } from './CompleteYourSetup';
 import { DeliveryEstimate } from './DeliveryEstimate';
+import { ProductOfferBanner } from '../offers/OfferUI';
 import { ProductAccordions } from './ProductAccordions';
 
 /**
@@ -284,6 +285,9 @@ export function ProductInfoPanel({
           Inclusive of all taxes
         </p>
       </div>
+
+      {/* 2b. Live product offer (Buy X Get Y, any N for ₹P, …) */}
+      {!isCombo && <ProductOfferBanner product={product} />}
 
       {/* 3. The required model dropdown or Empty Intersection notice */}
       {isCombo && product.empty_intersection ? (
