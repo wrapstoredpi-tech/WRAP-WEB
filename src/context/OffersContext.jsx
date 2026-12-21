@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 import { isOfferLive, offersForProduct } from '../../shared/offerEngine.js';
+import { DEMO_OFFERS } from '../config/demoOffers';
+
+// Local preview only: `VITE_DEMO_OFFERS=1 npm run dev` shows sample offers when the DB has none.
+const useDemoOffers = import.meta.env.DEV && import.meta.env.VITE_DEMO_OFFERS === '1';
 
 /**
  * Product offers (Buy X Get Y, bundle price, quantity discount) for the storefront.
@@ -28,7 +32,8 @@ export function OffersProvider({ children }) {
       .then(({ data, error }) => {
         if (!active) return;
         // Table missing (migration not applied yet) or any error: no offers, store works as before
-        setOffers(!error && Array.isArray(data) ? data : []);
+        const rows = !error && Array.isArray(data) ? data : [];
+        setOffers(rows.length === 0 && useDemoOffers ? DEMO_OFFERS : rows);
         setLoading(false);
       })
       .catch(() => {
