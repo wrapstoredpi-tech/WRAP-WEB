@@ -6,6 +6,7 @@ import {
   Sparkles,
   Package,
   Tag,
+  Flame,
   LogOut,
   ExternalLink,
   Shield,
@@ -18,6 +19,7 @@ export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, admi
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
     { id: 'hero', label: 'Hero Slider', icon: Sliders },
     { id: 'featured', label: 'Featured & Deals', icon: Sparkles },
+    { id: 'wanted', label: 'Most Wanted', icon: Flame },
     { id: 'offers', label: 'Offers', icon: Tag },
     { id: 'products', label: 'Products & Stock', icon: Package },
   ];

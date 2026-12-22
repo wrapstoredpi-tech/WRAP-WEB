@@ -20,6 +20,7 @@ const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m
 const CasesPickerPage = lazy(() => import('./pages/CasesPickerPage').then((m) => ({ default: m.CasesPickerPage })));
 const ModelCasesPage = lazy(() => import('./pages/ModelCasesPage').then((m) => ({ default: m.ModelCasesPage })));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })));
+const MostWantedPage = lazy(() => import('./pages/MostWantedPage').then((m) => ({ default: m.MostWantedPage })));
 const FavoritesPage = lazy(() => import('./pages/FavoritesPage').then((m) => ({ default: m.FavoritesPage })));
 const CartPage = lazy(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })));
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
@@ -152,6 +153,7 @@ function AppContent() {
           <Route path="/combos" element={<HomePage />} />
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
+          <Route path="/most-wanted" element={<MostWantedPage />} />
           <Route path="/favorites" element={<FavoritesPage />} />
           <Route path="/wishlist" element={<FavoritesPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />

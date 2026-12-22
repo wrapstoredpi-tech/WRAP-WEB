@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { HeroFirstScreen } from '../components/home/HeroFirstScreen';
 import { ShopByPhoneSection } from '../components/home/ShopByPhoneSection';
+import { MostWantedSection } from '../components/home/MostWantedSection';
 import { ShopByCategoryBento } from '../components/home/ShopByCategoryBento';
 import { FeaturedProductsSection, matchesCategoryFilter } from '../components/home/FeaturedProductsSection';
 import { NewInAndCollections } from '../components/home/NewInAndCollections';
@@ -420,6 +421,9 @@ export function HomePage() {
 
           {/* Section 1 - Shop by phone */}
           <ShopByPhoneSection />
+
+          {/* Most Wanted line-up (admin picks; hidden when nothing is picked) */}
+          <MostWantedSection />
 
           {/* Section 2 - Shop by category */}
           <ShopByCategoryBento />
