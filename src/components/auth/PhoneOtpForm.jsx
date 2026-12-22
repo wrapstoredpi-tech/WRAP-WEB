@@ -23,7 +23,7 @@ function verifyErrorMessage(err) {
 }
 
 /**
- * Two steps: mobile number, then the texted code. One flow for sign-in and sign-up.
+ * Two steps: mobile number, then the code sent on WhatsApp. One flow for sign-in and sign-up.
  * onCodeStep(true) lets the parent hide its other sign-in options while a code is pending.
  */
 export function PhoneOtpForm({ onVerified, onCodeStep, disabled = false }) {
@@ -129,7 +129,7 @@ export function PhoneOtpForm({ onVerified, onCodeStep, disabled = false }) {
       <form onSubmit={handleSend} className="space-y-3" noValidate>
         <div className="space-y-1.5">
           <label htmlFor="auth-phone" className="block text-[13px] font-semibold text-[#141414]">
-            Mobile number
+            WhatsApp number
           </label>
           <div className="flex min-h-[48px] bg-white border border-[#E5E5E3] rounded-[6px] focus-within:border-[#141414] transition-colors overflow-hidden">
             <span className="flex items-center px-3.5 text-[15px] text-[#6B6B6B] border-r border-[#E5E5E3] select-none">
@@ -152,7 +152,7 @@ export function PhoneOtpForm({ onVerified, onCodeStep, disabled = false }) {
         {errorBox}
         <button type="submit" disabled={busy || disabled} className={buttonClass}>
           {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-          <span>{busy ? 'Sending code...' : 'Send code'}</span>
+          <span>{busy ? 'Sending code...' : 'Send code on WhatsApp'}</span>
         </button>
       </form>
     );
@@ -163,13 +163,13 @@ export function PhoneOtpForm({ onVerified, onCodeStep, disabled = false }) {
       <div className="space-y-1">
         <h2 className="text-[20px] font-semibold text-[#141414]">Enter the code</h2>
         <p className="text-[14px] text-[#6B6B6B]">
-          Sent by SMS to <span className="text-[#141414] font-medium whitespace-nowrap">{formatIndianMobile(sentTo)}</span>.{' '}
+          Sent on WhatsApp to <span className="text-[#141414] font-medium whitespace-nowrap">{formatIndianMobile(sentTo)}</span>.{' '}
           <button type="button" onClick={changeNumber} disabled={busy} className="font-semibold text-[#B0521F] hover:underline cursor-pointer">
             Change
           </button>
         </p>
         {PHONE_LOGIN_DEMO && (
-          <p className="text-[13px] text-[#92400E]">Local preview: no SMS is sent. Use {DEMO_CODE}.</p>
+          <p className="text-[13px] text-[#92400E]">Local preview: no message is sent. Use {DEMO_CODE}.</p>
         )}
       </div>
       <input
@@ -199,6 +199,12 @@ export function PhoneOtpForm({ onVerified, onCodeStep, disabled = false }) {
             Resend code
           </button>
         )}
+      </p>
+      <p className="text-center text-[13px] text-[#6B6B6B]">
+        No WhatsApp on this number?{' '}
+        <button type="button" onClick={changeNumber} disabled={busy} className="font-semibold text-[#B0521F] hover:underline cursor-pointer">
+          Use Google or email
+        </button>
       </p>
     </form>
   );

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
-import { sendOtpSms, verifyAuthHookSignature } from './sms.js';
-import { createSendSmsHandler } from '../webhooks/send-sms.js';
+import { sendLoginCode, verifyAuthHookSignature } from './loginCode.js';
+import { createSendLoginCodeHandler } from '../webhooks/send-login-code.js';
 import { isOrderOwnedByUser } from './orderManagement.js';
 
 const KEY = crypto.randomBytes(32).toString('base64');
@@ -53,7 +53,7 @@ test('signature: rejects tampering, wrong key, stale calls and missing setup; al
 
 test('hook: a signed call sends the code; an unsigned one sends nothing', async () => {
   const sent = [];
-  const handler = createSendSmsHandler({ getSecret: () => SECRET, sendSms: async (m) => sent.push(m) });
+  const handler = createSendLoginCodeHandler({ getSecret: () => SECRET, sendCode: async (m) => sent.push(m) });
 
   assert.equal((await call(handler, { rawBody: BODY })).statusCode, 401);
   assert.deepEqual(sent, []);
@@ -64,30 +64,43 @@ test('hook: a signed call sends the code; an unsigned one sends nothing', async 
 
 test('hook: a delivery failure is reported to Supabase and the code is not logged', async (t) => {
   const log = t.mock.method(console, 'error', () => {});
-  const handler = createSendSmsHandler({ getSecret: () => SECRET, sendSms: async () => { throw new Error('MSG91 down'); } });
+  const handler = createSendLoginCodeHandler({ getSecret: () => SECRET, sendCode: async () => { throw new Error('WhatsApp down'); } });
   const res = await call(handler, { rawBody: BODY, headers: sign(BODY) });
   assert.equal(res.statusCode, 500);
   assert.equal(JSON.stringify(log.mock.calls.map((c) => c.arguments)).includes('561166'), false);
 });
 
-test('MSG91: request shape, and "HTTP 200 but type error" counts as a failure', async () => {
+test('WhatsApp: request shape, and a reply without a message id counts as a failure', async () => {
   const calls = [];
-  const reply = (body) => async (url, init) => { calls.push({ url: new URL(url), init }); return new Response(JSON.stringify(body)); };
-  const args = { phone: '919876543210', otp: '561166', authKey: 'k', templateId: 't1' };
+  const reply = (body, status = 200) => async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify(body), { status });
+  };
+  const args = { phone: '919876543210', otp: '561166', accessToken: 'tok', phoneNumberId: '555', templateName: 'login_code' };
 
-  await sendOtpSms({ ...args, fetchImpl: reply({ type: 'success' }) });
+  await sendLoginCode({ ...args, fetchImpl: reply({ messages: [{ id: 'wamid.1' }] }) });
   const { url, init } = calls[0];
-  assert.deepEqual(Object.fromEntries(url.searchParams), { template_id: 't1', mobile: '919876543210', otp: '561166' });
-  assert.equal(init.headers.authkey, 'k');
-  assert.equal(url.href.includes('authkey'), false);
+  assert.equal(url, 'https://graph.facebook.com/v25.0/555/messages');
+  assert.equal(init.headers.Authorization, 'Bearer tok');
+  const sent = JSON.parse(init.body);
+  assert.equal(sent.to, '919876543210');
+  assert.equal(sent.template.name, 'login_code');
+  assert.deepEqual(sent.template.language, { code: 'en' });
+  assert.deepEqual(sent.template.components, [
+    { type: 'body', parameters: [{ type: 'text', text: '561166' }] },
+    { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '561166' }] },
+  ]);
 
-  await assert.rejects(sendOtpSms({ ...args, fetchImpl: reply({ type: 'error', message: 'Template not found' }) }), /Template not found/);
+  const denied = reply({ error: { code: 132001, message: 'Template name does not exist' } }, 404);
+  await assert.rejects(sendLoginCode({ ...args, fetchImpl: denied }), /132001: Template name does not exist/);
+  await assert.rejects(sendLoginCode({ ...args, fetchImpl: reply({}) }), /did not accept/);
 });
 
-test('MSG91: foreign numbers and missing keys never reach the provider', async () => {
+test('WhatsApp: foreign numbers and missing settings never reach Meta', async () => {
   const fetchImpl = async () => assert.fail('should not send');
-  await assert.rejects(sendOtpSms({ phone: '14155550100', otp: '1', authKey: 'k', templateId: 't', fetchImpl }), /Indian/);
-  await assert.rejects(sendOtpSms({ phone: '919876543210', otp: '1', authKey: '', templateId: 't', fetchImpl }), /not set/);
+  const args = { otp: '1', accessToken: 't', phoneNumberId: '5', templateName: 'x', fetchImpl };
+  await assert.rejects(sendLoginCode({ ...args, phone: '14155550100' }), /Indian/);
+  await assert.rejects(sendLoginCode({ ...args, phone: '919876543210', accessToken: '' }), /not set/);
 });
 
 test('a verified phone number does not count as a verified email', () => {
