@@ -11,6 +11,7 @@ import { formatINR } from '../../lib/currency';
 import { supabase } from '../../lib/supabase';
 import { selectDealOfTheDay } from '../../lib/dealFeaturedAdapter';
 import { watchPinnedDealId, savePinnedDealId } from '../../lib/storefrontDeal';
+import { prepareDealCutout } from '../../lib/dealCutout';
 
 export function AdminFeaturedTab({
   products = [],
@@ -90,8 +91,19 @@ export function AdminFeaturedTab({
     setSavingDeal(true);
     try {
       await savePinnedDealId(newId);
+      if (!newId) {
+        showNotification('Deal of the Day reset to daily discount rotation');
+        return;
+      }
+      // The banner works without a cut-out (it frames the photo), so a failure here never blocks the deal
+      const cut = await prepareDealCutout(products.find((p) => p.id === newId)).catch((err) => {
+        console.warn('Deal cut-out not made:', err?.message || err);
+        return false;
+      });
       showNotification(
-        newId ? 'Deal of the Day updated on the storefront' : 'Deal of the Day reset to daily discount rotation'
+        cut
+          ? 'Deal of the Day updated on the storefront'
+          : 'Deal of the Day updated. Its photo could not be cut out, so it shows as a framed print.'
       );
     } catch (err) {
       console.error('Error saving Deal of the Day:', err);

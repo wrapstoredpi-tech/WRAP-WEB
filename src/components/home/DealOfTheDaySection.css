@@ -1,0 +1,57 @@
+/* Deal of the day: a museum room as one flat picture (public/deal/museum.webp).
+   Everything in the glass case is placed in % of that picture. */
+.dd { position: relative; height: 560px; overflow: hidden; isolation: isolate; border-radius: 8px; background: #0d0f0e; color: #fff; }
+.dd-scene { --h: 560px; position: absolute; top: 0; left: 50%; height: var(--h); width: calc(var(--h) * 2.1714); margin-left: calc(var(--h) * -1.0857); }
+.dd-room { display: block; width: 100%; max-width: none; height: 100%; }
+
+.dd-item { position: absolute; left: 60%; width: 22.2%; bottom: 17.6%; height: 49%; display: flex; align-items: flex-end; justify-content: center; }
+.dd-item::before { content: ''; position: absolute; left: 10%; right: 4%; bottom: -1%; height: 9%; border-radius: 50%; background: rgba(0, 0, 0, 0.72); filter: blur(7px); }
+.dd-item img { position: relative; max-width: 100%; max-height: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: brightness(0.88) sepia(0.12); }
+/* photos that can't be cut out stand in the case as a framed print */
+.dd-framed img { width: auto; height: 96%; aspect-ratio: 4 / 5; object-fit: cover; border: 8px solid #f4efe6; border-radius: 2px; background: #f4efe6; }
+
+/* front pane: a soft diagonal reflection and a lit top edge */
+.dd-pane {
+  position: absolute; left: 58.4%; width: 28.4%; top: 23.1%; height: 68%;
+  border-top: 1px solid rgba(255, 233, 200, 0.33);
+  background: linear-gradient(112deg, transparent 12%, rgba(255, 255, 255, 0.067) 12.4%, rgba(255, 255, 255, 0.03) 30%, transparent 30.4%, transparent 36%, rgba(255, 255, 255, 0.05) 36.4%, rgba(255, 255, 255, 0.02) 43%, transparent 43.4%);
+}
+.dd-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(10, 12, 11, 0.85) 0, rgba(10, 12, 11, 0.69) 34%, rgba(10, 12, 11, 0) 58%); }
+
+/* the only animation: the spotlight comes up once */
+.dd-dark { position: absolute; inset: 0; pointer-events: none; background: #070908; opacity: 0.86; transition: opacity 1.8s ease-out 0.2s; }
+.dd-lit .dd-dark { opacity: 0; }
+
+.dd-copy { position: absolute; left: 56px; bottom: 56px; width: 480px; }
+.dd-eyebrow { font-size: 15px; color: #d5d0c6; }
+.dd-title { margin: 8px 0 22px; font-size: 108px; line-height: 0.9; color: #fff; }
+.dd-name { font-size: 18px; line-height: 1.4; font-weight: 500; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.dd-name a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dd-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 6px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.dd-price b { font-size: 26px; font-weight: 700; }
+.dd-price s { color: #d5d0c6; }
+.dd-low { font-weight: 600; color: #f2b48c; }
+.dd-cta { display: inline-flex; align-items: center; min-height: 48px; margin-top: 26px; padding: 0 30px; border-radius: 99px; background: #fff; color: #141414; font-size: 15px; font-weight: 600; transition: background-color 0.2s; }
+.dd-cta:hover { background: #f0efec; }
+.dd-cta:focus-visible, .dd-name a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* phones and tablets: the case on top, words below */
+@media (max-width: 1023px) {
+  .dd { height: auto; padding-top: 438px; }
+  .dd-scene { --h: 440px; margin-left: calc(var(--h) * -1.565); }
+  .dd-shade { background: linear-gradient(rgba(13, 15, 14, 0) 345px, #0d0f0e 438px); }
+  .dd-copy { position: relative; left: 0; bottom: 0; width: auto; padding: 0 20px 26px; }
+  .dd-title { margin: 4px 0 14px; font-size: 76px; }
+  .dd-name { font-size: 16px; }
+  .dd-price b { font-size: 24px; }
+  .dd-cta { margin-top: 20px; }
+}
+/* wide enough to run past the picture's right edge: pin it there instead */
+@media (min-width: 560px) and (max-width: 1023px) {
+  .dd { padding-top: 478px; }
+  .dd-scene { --h: 480px; left: auto; right: 0; margin-left: 0; }
+  .dd-shade { background: linear-gradient(rgba(13, 15, 14, 0) 385px, #0d0f0e 478px); }
+  .dd-copy { padding: 0 32px 32px; }
+}
+@media (max-width: 359px) { .dd-title { font-size: 64px; } }
+@media (prefers-reduced-motion: reduce) { .dd-dark { display: none; } }
