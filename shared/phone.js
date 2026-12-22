@@ -1,5 +1,5 @@
 /**
- * Indian mobile numbers, shared by the login form and the SMS sender.
+ * Indian mobile numbers, shared by the login form and the login code sender.
  * Returns the bare 10 digits, or '' when the input is not an Indian mobile number.
  */
 export function toIndianMobile(input) {

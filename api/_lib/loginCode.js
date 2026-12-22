@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { toIndianMobile } from '../../shared/phone.js';
 
-const MSG91_OTP_URL = 'https://control.msg91.com/api/v5/otp';
+const GRAPH_API = 'https://graph.facebook.com/v25.0';
 const TIMESTAMP_TOLERANCE_S = 5 * 60;
 
 /**
@@ -37,18 +37,26 @@ export function verifyAuthHookSignature({ rawBody, headers = {}, secret, nowMs =
 }
 
 /**
- * Sends a login code through MSG91's OTP API. Supabase creates and checks the code;
- * MSG91 only delivers it, using the DLT-approved template.
+ * Sends a login code on WhatsApp through Meta's Cloud API. Supabase creates and checks the
+ * code; Meta only delivers it, using an approved "Authentication" template with a
+ * copy-code button.
+ *
+ * Meta accepting the message does not prove it arrived: a number without WhatsApp is only
+ * reported later, so the login form tells customers what to do if nothing comes.
  */
-export async function sendOtpSms({
+export async function sendLoginCode({
   phone,
   otp,
-  authKey = process.env.MSG91_AUTH_KEY,
-  templateId = process.env.MSG91_OTP_TEMPLATE_ID,
+  accessToken = process.env.WHATSAPP_ACCESS_TOKEN,
+  phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID,
+  templateName = process.env.WHATSAPP_OTP_TEMPLATE,
+  templateLanguage = process.env.WHATSAPP_OTP_TEMPLATE_LANG || 'en',
   fetchImpl = fetch,
   timeoutMs = 3500, // Supabase gives the whole hook 5 seconds
 }) {
-  if (!authKey || !templateId) throw new Error('MSG91_AUTH_KEY or MSG91_OTP_TEMPLATE_ID is not set.');
+  if (!accessToken || !phoneNumberId || !templateName) {
+    throw new Error('WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_OTP_TEMPLATE is not set.');
+  }
 
   const mobile = toIndianMobile(phone);
   if (!mobile) {
@@ -57,20 +65,31 @@ export async function sendOtpSms({
     throw err;
   }
 
-  const url = new URL(MSG91_OTP_URL);
-  url.searchParams.set('template_id', templateId);
-  url.searchParams.set('mobile', `91${mobile}`);
-  url.searchParams.set('otp', String(otp));
-
-  const response = await fetchImpl(url, {
+  const code = { type: 'text', text: String(otp) };
+  const response = await fetchImpl(`${GRAPH_API}/${phoneNumberId}/messages`, {
     method: 'POST',
-    headers: { authkey: authKey, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: `91${mobile}`,
+      type: 'template',
+      template: {
+        name: templateName,
+        language: { code: templateLanguage },
+        // Meta wants the code twice: in the text and behind the copy button.
+        components: [
+          { type: 'body', parameters: [code] },
+          { type: 'button', sub_type: 'url', index: '0', parameters: [code] },
+        ],
+      },
+    }),
     signal: AbortSignal.timeout(timeoutMs),
   });
   const body = await response.json().catch(() => null);
 
-  // MSG91 answers HTTP 200 even for failures, so the body decides.
-  if (!response.ok || body?.type !== 'success') {
-    throw new Error(`MSG91 did not accept the message (HTTP ${response.status}): ${body?.message || 'no details'}`);
+  if (!response.ok || !body?.messages?.[0]?.id) {
+    const reason = body?.error ? `${body.error.code}: ${body.error.message}` : 'no details';
+    throw new Error(`WhatsApp did not accept the message (HTTP ${response.status}) ${reason}`);
   }
 }

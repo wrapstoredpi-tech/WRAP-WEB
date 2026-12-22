@@ -194,7 +194,7 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
-  // Phone sign-in: texts a one-time code. Creates the account on first use.
+  // Phone sign-in: sends a one-time code on WhatsApp. Creates the account on first use.
   const sendPhoneOtp = useCallback(async (mobile) => {
     if (PHONE_LOGIN_DEMO) return;
     if (!supabase) throw new Error('Supabase client not initialized');
@@ -210,7 +210,7 @@ export function AuthProvider({ children }) {
       return demo;
     }
     if (!supabase) throw new Error('Supabase client not initialized');
-    const { data, error } = await supabase.auth.verifyOtp({ phone: `+91${mobile}`, token, type: 'sms' });
+    const { data, error } = await supabase.auth.verifyOtp({ phone: `+91${mobile}`, token, type: 'sms' }); // 'sms' is Supabase's name for any phone code
     if (error) throw error;
     return data;
   }, []);

@@ -250,7 +250,7 @@ export function AuthForm({
         </div>
       )}
 
-      {/* Mobile number + SMS code: one flow for sign-in and sign-up */}
+      {/* Mobile number + WhatsApp code: one flow for sign-in and sign-up */}
       {PHONE_LOGIN_ENABLED && activeTab !== 'forgot' && (
         <PhoneOtpForm
           onVerified={(verifiedUser) => executeContinuation(verifiedUser, null)}

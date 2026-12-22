@@ -1,7 +1,7 @@
 /**
  * Mobile number login. VITE_PHONE_LOGIN:
- *   1    → on (needs the SMS setup in docs/phone-login.md)
- *   demo → local preview only (npm run dev): no SMS is sent, the code is 123456, and the
+ *   1    → on (needs the WhatsApp setup in docs/phone-login.md)
+ *   demo → local preview only (npm run dev): no message is sent, the code is 123456, and the
  *          sign-in is pretend. Ignored in production builds.
  */
 const setting = import.meta.env.VITE_PHONE_LOGIN;
