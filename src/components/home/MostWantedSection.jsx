@@ -104,6 +104,7 @@ export function MostWantedLineup({ title, tagline, picks }) {
       aria-label={title}
       className={`mw mw-${phase} ${flash ? 'mw-flash' : ''} select-none`}
     >
+      <div className={`mw-siren ${inView ? 'mw-siren-on' : ''}`} aria-hidden="true" />
       <div className="mw-in">
         <h2 className="type-display mw-title">{title}</h2>
         {tagline && <p className="mw-tagline">{tagline}</p>}
