@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { supabase, supabaseConfigured } from '../lib/supabase';
+import { PHONE_LOGIN_DEMO, demoVerify } from '../config/phoneLogin';
 
 const AuthContext = createContext(null);
 
@@ -87,7 +88,7 @@ export function AuthProvider({ children }) {
     if (fullName) return fullName.trim().split(/\s+/)[0];
     if (meta.first_name) return meta.first_name.trim();
     if (user.email) return user.email.split('@')[0];
-    return 'Account';
+    return ''; // phone sign-in without a name yet; callers show their own fallback
   }, [user, customerProfile]);
 
   // Initial session check and auth state listener
@@ -193,6 +194,27 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
+  // Phone sign-in: texts a one-time code. Creates the account on first use.
+  const sendPhoneOtp = useCallback(async (mobile) => {
+    if (PHONE_LOGIN_DEMO) return;
+    if (!supabase) throw new Error('Supabase client not initialized');
+    const { error } = await supabase.auth.signInWithOtp({ phone: `+91${mobile}` });
+    if (error) throw error;
+  }, []);
+
+  const verifyPhoneOtp = useCallback(async (mobile, token) => {
+    if (PHONE_LOGIN_DEMO) {
+      const demo = demoVerify(mobile, token);
+      setUser(demo.user);
+      setCustomerProfile(demo.profile);
+      return demo;
+    }
+    if (!supabase) throw new Error('Supabase client not initialized');
+    const { data, error } = await supabase.auth.verifyOtp({ phone: `+91${mobile}`, token, type: 'sms' });
+    if (error) throw error;
+    return data;
+  }, []);
+
   // Sign In with Google (Redirects to /auth/callback via PKCE)
   const signInWithGoogle = useCallback(async () => {
     if (!supabase) throw new Error('Supabase client not initialized');
@@ -249,6 +271,8 @@ export function AuthProvider({ children }) {
     isLoadingProfile,
     signInWithEmail,
     signUpWithEmail,
+    sendPhoneOtp,
+    verifyPhoneOtp,
     signInWithGoogle,
     resetPassword,
     signOut,

@@ -54,7 +54,8 @@ export function isOrderOwnedByUser(order, user) {
   }
 
   // Only match email when Supabase confirms the authenticated user controls that email
-  const emailVerified = Boolean(user.email_confirmed_at || user.confirmed_at || user.app_metadata?.provider === 'google');
+  // (confirmed_at is not enough: a verified phone number sets it too)
+  const emailVerified = Boolean(user.email_confirmed_at || user.app_metadata?.provider === 'google');
   if (
     emailVerified &&
     user.email &&

@@ -30,7 +30,6 @@ export function createOrderLookupHandler({
 
         const emailVerified = Boolean(
           authenticatedUser.email_confirmed_at ||
-            authenticatedUser.confirmed_at ||
             authenticatedUser.app_metadata?.provider === 'google'
         );
         const userEmail = String(authenticatedUser.email || '').trim().toLowerCase();

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { formatIndianMobile } from '../../shared/phone';
 import { useAuth } from '../context/AuthContext';
 import {
   Package, MapPin, User, LogOut, ArrowRight, Heart, Check, Edit2,
@@ -246,7 +247,7 @@ export function AccountPage() {
             Hello, {firstName || 'there'}
           </h1>
           <p className="font-sans text-[14px] text-[#6B6B6B]">
-            {user.email}
+            {user.email || formatIndianMobile(user.phone)}
           </p>
         </div>
 
@@ -908,7 +909,7 @@ export function AccountPage() {
                       Email Address (Locked)
                     </label>
                     <p className="text-[14px] text-[#737373] bg-[#F4F4F2] px-3.5 py-2 rounded-[6px] border border-[#E5E5E3]">
-                      {user.email}
+                      {user.email || 'Not provided'}
                     </p>
                     <span className="text-[11px] text-[#8C8C8C] mt-1 block">
                       Email address changes require authentication verification.
@@ -952,7 +953,7 @@ export function AccountPage() {
                       Email Address
                     </label>
                     <div className="flex items-center gap-2">
-                      <p className="text-[15px] font-medium text-[#141414]">{user.email}</p>
+                      <p className="text-[15px] font-medium text-[#141414]">{user.email || 'Not provided'}</p>
                       {customerProfile?.email_verified && (
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0]">
                           Verified
