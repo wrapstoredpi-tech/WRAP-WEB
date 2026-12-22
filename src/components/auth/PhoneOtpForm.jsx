@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { PHONE_LOGIN_DEMO, DEMO_CODE } from '../../config/phoneLogin';
 import { toIndianMobile, formatIndianMobile } from '../../../shared/phone';
 
 const CODE_LENGTH = 6;
@@ -167,6 +168,9 @@ export function PhoneOtpForm({ onVerified, onCodeStep, disabled = false }) {
             Change
           </button>
         </p>
+        {PHONE_LOGIN_DEMO && (
+          <p className="text-[13px] text-[#92400E]">Local preview: no SMS is sent. Use {DEMO_CODE}.</p>
+        )}
       </div>
       <input
         ref={codeRef}

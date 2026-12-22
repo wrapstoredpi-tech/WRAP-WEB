@@ -4,6 +4,7 @@ import { Eye, EyeOff, Loader2, Copy, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { PhoneOtpForm } from './PhoneOtpForm';
+import { PHONE_LOGIN_ENABLED } from '../../config/phoneLogin';
 import {
   saveAuthIntent,
   getAuthIntent,
@@ -11,9 +12,6 @@ import {
   sanitizeReturnTo,
   isInAppBrowser,
 } from '../../lib/authRedirect';
-
-// Off until the SMS setup in docs/phone-login.md is finished.
-const PHONE_LOGIN_ENABLED = import.meta.env.VITE_PHONE_LOGIN === '1';
 
 export function AuthForm({
   onSuccess,
