@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, Copy, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../context/FavoritesContext';
+import { PhoneOtpForm } from './PhoneOtpForm';
 import {
   saveAuthIntent,
   getAuthIntent,
@@ -10,6 +11,9 @@ import {
   sanitizeReturnTo,
   isInAppBrowser,
 } from '../../lib/authRedirect';
+
+// Off until the SMS setup in docs/phone-login.md is finished.
+const PHONE_LOGIN_ENABLED = import.meta.env.VITE_PHONE_LOGIN === '1';
 
 export function AuthForm({
   onSuccess,
@@ -32,6 +36,7 @@ export function AuthForm({
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
+  const [isPhoneCodeStep, setIsPhoneCodeStep] = useState(false);
 
   // In-app browser detection
   const isBlockedBrowser = isInAppBrowser();
@@ -106,9 +111,8 @@ export function AuthForm({
       const fName =
         meta.full_name?.trim().split(/\s+/)[0] ||
         fallbackName?.trim().split(/\s+/)[0] ||
-        userResult?.email?.split('@')[0] ||
-        'there';
-      showToast(`Welcome, ${fName}`);
+        userResult?.email?.split('@')[0];
+      showToast(fName ? `Welcome, ${fName}` : 'You are signed in');
     }
 
     clearAuthIntent();
@@ -185,7 +189,7 @@ export function AuthForm({
   return (
     <div className="w-full space-y-6">
       {/* Mode Tabs (Sign In / Create Account) */}
-      {activeTab !== 'forgot' && (
+      {activeTab !== 'forgot' && !isPhoneCodeStep && (
         <div className="flex border-b border-[#E5E5E3]">
           <button
             type="button"
@@ -248,11 +252,30 @@ export function AuthForm({
         </div>
       )}
 
+      {/* Mobile number + SMS code: one flow for sign-in and sign-up */}
+      {PHONE_LOGIN_ENABLED && activeTab !== 'forgot' && (
+        <PhoneOtpForm
+          onVerified={(verifiedUser) => executeContinuation(verifiedUser, null)}
+          onCodeStep={(active) => {
+            clearMessages();
+            setIsPhoneCodeStep(active);
+          }}
+          disabled={isLoading || isGoogleLoading}
+        />
+      )}
+
+      {PHONE_LOGIN_ENABLED && activeTab !== 'forgot' && !isPhoneCodeStep && (
+        <div className="relative flex items-center justify-center">
+          <div className="w-full border-t border-[#E5E5E3]" />
+          <span className="absolute bg-white px-3 text-[12px] text-[#6B6B6B] select-none font-medium">or</span>
+        </div>
+      )}
+
       {/* ─────────────────────────────────────────────────────────────
           1. RESPONSIVE GOOGLE SIGN-IN BUTTON (ABOVE EMAIL FORM)
           Single action: Google creates account on first use or signs in.
           ───────────────────────────────────────────────────────────── */}
-      {activeTab !== 'forgot' && (
+      {activeTab !== 'forgot' && !isPhoneCodeStep && (
         <div className="space-y-4">
           {isBlockedBrowser ? (
             <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded-[6px] text-[#92400E] text-[13px] leading-relaxed space-y-3">
@@ -320,6 +343,7 @@ export function AuthForm({
       {/* ─────────────────────────────────────────────────────────────
           2. EMAIL & PASSWORD FORM
           ───────────────────────────────────────────────────────────── */}
+      {!isPhoneCodeStep && (
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Name input on create account */}
         {activeTab === 'signup' && (
@@ -426,6 +450,7 @@ export function AuthForm({
           </button>
         )}
       </form>
+      )}
     </div>
   );
 }

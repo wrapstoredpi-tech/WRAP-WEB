@@ -4,6 +4,7 @@ import { ChevronDown, ArrowLeft, Lock, X, ShieldCheck, Truck, Check, AlertCircle
 import { useCart, useHydratedCart } from '../context/CartContext';
 import { OfferSummaryRows } from '../components/offers/OfferUI';
 import { useProductsContext } from '../context/ProductsContext';
+import { formatIndianMobile } from '../../shared/phone';
 import { useAuth } from '../context/AuthContext';
 import { AuthForm } from '../components/auth/AuthForm';
 import {
@@ -670,7 +671,7 @@ export function CheckoutPage() {
                   </p>
                 ) : (
                   <span className="text-[12px] text-[#6B6B6B]">
-                    Signed in as <strong className="text-[#141414] font-medium">{user.email}</strong>
+                    Signed in as <strong className="text-[#141414] font-medium">{user.email || formatIndianMobile(user.phone)}</strong>
                   </span>
                 )}
               </div>

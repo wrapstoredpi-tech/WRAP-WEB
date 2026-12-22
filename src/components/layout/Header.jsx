@@ -21,6 +21,7 @@ import { MobileMenuPage } from './MobileMenuPage';
 import { useCart } from '../../context/CartContext';
 import { useProductsContext } from '../../context/ProductsContext';
 import { usePhoneContext } from '../../context/PhoneContext';
+import { formatIndianMobile } from '../../../shared/phone';
 import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { store } from '../../config/store';
@@ -365,7 +366,7 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
             <div className="absolute right-0 top-full mt-2 w-[220px] bg-white border border-[#E5E5E3] rounded-[6px] shadow-lg py-2 z-50 animate-fade-in">
               <div className="px-3 py-1.5 border-b border-[#E5E5E3] mb-1">
                 <p className="text-[12px] text-[#6B6B6B]">Signed in as</p>
-                <p className="text-[14px] font-medium text-[#141414] truncate">{user.email}</p>
+                <p className="text-[14px] font-medium text-[#141414] truncate">{user.email || formatIndianMobile(user.phone)}</p>
               </div>
               <Link
                 to="/account?tab=orders"
