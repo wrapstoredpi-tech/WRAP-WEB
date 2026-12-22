@@ -37,23 +37,23 @@
 
 /* patrol car parked just out of frame: red spills in from the left edge, blue from
    the right. Sits behind the cases and text. Only opacity animates, and each colour
-   pulses under once a second to stay well clear of the 3-per-second flash limit. */
+   pulses once every 3.2 seconds to stay well clear of the 3-per-second flash limit. */
 .mw-siren { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.mw-siren::before, .mw-siren::after { content: ''; position: absolute; inset: 0; opacity: 0.6; animation: mwSiren 2.2s ease-in-out infinite; animation-play-state: paused; }
+.mw-siren::before, .mw-siren::after { content: ''; position: absolute; inset: 0; opacity: 0.6; animation: mwSiren 3.2s ease-in-out infinite; animation-play-state: paused; }
 .mw-siren::before {
-  box-shadow: inset 0 0 var(--glow, 120px) 14px rgba(232, 16, 32, 0.85);
+  box-shadow: inset 0 0 var(--glow, 130px) rgba(226, 32, 44, 0.55);
   -webkit-mask-image: linear-gradient(90deg, #000 10%, transparent 62%);
   mask-image: linear-gradient(90deg, #000 10%, transparent 62%);
 }
 .mw-siren::after {
-  box-shadow: inset 0 0 var(--glow, 120px) 14px rgba(20, 70, 255, 0.85);
+  box-shadow: inset 0 0 var(--glow, 130px) rgba(38, 84, 240, 0.55);
   -webkit-mask-image: linear-gradient(270deg, #000 10%, transparent 62%);
   mask-image: linear-gradient(270deg, #000 10%, transparent 62%);
-  animation-delay: -1.1s;
+  animation-delay: -1.6s;
 }
 .mw-siren-on::before, .mw-siren-on::after { animation-play-state: running; }
 @keyframes mwSiren {
-  0%, 100% { opacity: 0.15; }
+  0%, 100% { opacity: 0.25; }
   50% { opacity: 1; }
 }
 
