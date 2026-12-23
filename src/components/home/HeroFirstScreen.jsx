@@ -220,7 +220,7 @@ export function HeroFirstScreen() {
           className="w-full select-none"
         >
           <div
-            className="w-full aspect-[4/5] md:aspect-[21/8] min-h-[380px] md:min-h-[440px] max-h-[640px] overflow-hidden bg-[#141414]"
+            className="w-full aspect-[4/5.75] md:aspect-[21/9.2] min-h-[437px] md:min-h-[506px] max-h-[736px] overflow-hidden bg-[#141414]"
             aria-hidden="true"
           >
             <div className="w-full h-full animate-pulse bg-neutral-900" />
@@ -249,7 +249,7 @@ export function HeroFirstScreen() {
         `}</style>
 
         {/* ─────────────────────────────────────────────────────────────────
-            Full-Bleed Hero Banner (Desktop 21:8, Mobile 4:5, object-fit: cover)
+            Full-Bleed Hero Banner (Desktop 21:9.2, Mobile 4:5.75, object-fit: cover)
             ───────────────────────────────────────────────────────────────── */}
         <div
           onMouseEnter={() => setPaused(true)}
@@ -257,7 +257,7 @@ export function HeroFirstScreen() {
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="group relative w-full aspect-[4/5] md:aspect-[21/8] min-h-[380px] md:min-h-[440px] max-h-[640px] overflow-hidden bg-[#141414]"
+          className="group relative w-full aspect-[4/5.75] md:aspect-[21/9.2] min-h-[437px] md:min-h-[506px] max-h-[736px] overflow-hidden bg-[#141414]"
         >
           {/* Slides Track */}
           <div
