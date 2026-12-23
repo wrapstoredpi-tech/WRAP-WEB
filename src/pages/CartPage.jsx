@@ -23,6 +23,9 @@ import { ProductScrollRow } from '../components/home/ProductScrollRow';
 import { formatINR } from '../lib/currency';
 import { policies } from '../config/policies';
 import { setPageMeta } from '../lib/seo';
+import { findModelBySlug, modelSlug } from '../config/customCase';
+
+const customCaseLink = (model) => (model && findModelBySlug(modelSlug(model)) ? `/customise/${modelSlug(model)}` : '/customise');
 
 /**
  * CartPage (Shopping bag - PART G)
@@ -328,7 +331,7 @@ export function CartPage() {
                         {/* Name & Total Line Price */}
                         <div className="flex items-start justify-between gap-3">
                           <Link
-                            to={line.is_custom_case ? "/customise" : `/product/${line.product.id}`}
+                            to={line.is_custom_case ? customCaseLink(line.selected_model) : `/product/${line.product.id}`}
                             className="text-[15px] sm:text-[16px] font-semibold text-[#141414] hover:text-[#B0521F] transition-colors break-words flex-1 min-w-0 leading-snug"
                           >
                             {line.product.name}

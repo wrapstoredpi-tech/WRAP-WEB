@@ -43,6 +43,7 @@ const ShippingPolicyPage = lazy(() => import('./pages/ShippingPolicyPage').then(
 const ReturnsPolicyPage = lazy(() => import('./pages/ReturnsPolicyPage').then((m) => ({ default: m.ReturnsPolicyPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const CustomCasePage = lazy(() => import('./pages/CustomCasePage').then((m) => ({ default: m.CustomCasePage })));
+const CustomCasePickerPage = lazy(() => import('./pages/CustomCasePickerPage').then((m) => ({ default: m.CustomCasePickerPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 function RouteFallback() {
@@ -159,7 +160,8 @@ function AppContent() {
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/order-confirmation" element={<OrderConfirmationPage />} />
           <Route path="/track-order" element={<TrackOrderPage />} />
-          <Route path="/customise" element={<CustomCasePage />} />
+          <Route path="/customise" element={<CustomCasePickerPage />} />
+          <Route path="/customise/:modelSlug" element={<CustomCasePage />} />
           <Route path="/customize" element={<Navigate to="/customise" replace />} />
           <Route path="/build-your-own" element={<Navigate to="/customise" replace />} />
 

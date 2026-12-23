@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Upload, Truck, ImagePlus, X, ZoomIn, Move, AlertTriangle, Loader2 } from 'lucide-react';
-import { customCase, getCameraLayout } from '../config/customCase';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Upload, Truck, ImagePlus, X, ZoomIn, Move, AlertTriangle, Loader2, Eye, RefreshCw, Trash2, Check } from 'lucide-react';
+import { customCase, getCameraLayout, findModelBySlug, BRAND_LABELS } from '../config/customCase';
 import { CameraCutout } from '../components/case/CameraCutout';
 import { store } from '../config/store';
 import { SHIPPING_CHARGES } from '../config/policies';
@@ -11,7 +11,6 @@ import { supabase } from '../lib/supabase';
 import { useProductsContext } from '../context/ProductsContext';
 import { useCart } from '../context/CartContext';
 
-const BRANDS = Object.keys(customCase.models);
 const UPLOAD_BUCKET = 'custom-case-uploads';
 const MAX_OUTPUT_PX = 4000;
 
@@ -49,7 +48,17 @@ async function renderFramedPhoto(photo, frame, zoom, offset) {
 /* ─────────────────────────────────────────────────────────────────────────────
    Live case preview with drag-to-move and zoom
    ───────────────────────────────────────────────────────────────────────────── */
-function CasePreview({ model, photoUrl, zoom, offset, onOffsetChange, onFrameSize }) {
+export function CasePreview({
+  model,
+  photoUrl,
+  zoom = 1,
+  offset = { x: 0, y: 0 },
+  onOffsetChange = () => {},
+  onFrameSize,
+  onEmptyClick,
+  emptyLabel,
+  size = 'w-[230px] sm:w-[260px]',
+}) {
   const frameRef = useRef(null);
 
   useEffect(() => {
@@ -100,13 +109,15 @@ function CasePreview({ model, photoUrl, zoom, offset, onOffsetChange, onFrameSiz
     dragRef.current = null;
   };
 
-  const radius = isSamsung ? 'rounded-[34px]' : 'rounded-[46px]';
+  // Sizes scale with the phone's width (cqw), so small copies keep the same shape.
+  const radius = { borderRadius: isSamsung ? '13.1cqw' : '17.7cqw' };
+  const faceStyle = { inset: '3.46cqw', borderRadius: isSamsung ? '10cqw' : '14.6cqw' };
   const photoStyle = {
     transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
   };
 
   return (
-    <div className="relative w-[230px] sm:w-[260px] aspect-[71.5/146.7]">
+    <div className={`relative ${size} aspect-[71.5/146.7]`} style={{ containerType: 'inline-size' }}>
       {/* Side buttons */}
       <span className="absolute -left-[3px] top-[18%] w-[4px] h-[5%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
       <span className="absolute -left-[3px] top-[26%] w-[4px] h-[9%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
@@ -115,9 +126,10 @@ function CasePreview({ model, photoUrl, zoom, offset, onOffsetChange, onFrameSiz
 
       {/* Metal frame of the case */}
       <div
-        className={`absolute inset-0 ${radius} shadow-[0_30px_50px_-22px_rgba(20,20,20,0.45),0_6px_14px_-6px_rgba(20,20,20,0.25)] bg-[linear-gradient(100deg,#8E8F93_0%,#E9E9EB_6%,#B5B6BA_14%,#F2F2F4_45%,#C6C7CA_78%,#EDEDEF_92%,#86878B_100%)]`}
+        style={radius}
+        className={`absolute inset-0 shadow-[0_30px_50px_-22px_rgba(20,20,20,0.45),0_6px_14px_-6px_rgba(20,20,20,0.25)] bg-[linear-gradient(100deg,#8E8F93_0%,#E9E9EB_6%,#B5B6BA_14%,#F2F2F4_45%,#C6C7CA_78%,#EDEDEF_92%,#86878B_100%)]`}
       >
-        <div className={`absolute inset-[2px] ${radius} shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),inset_0_-1px_2px_rgba(0,0,0,0.25)]`} />
+        <div style={radius} className={`absolute inset-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),inset_0_-1px_2px_rgba(0,0,0,0.25)]`} />
       </div>
 
       {/* Back face */}
@@ -127,7 +139,8 @@ function CasePreview({ model, photoUrl, zoom, offset, onOffsetChange, onFrameSiz
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        className={`absolute inset-[9px] ${isSamsung ? 'rounded-[26px]' : 'rounded-[38px]'} overflow-hidden touch-none shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)] ${
+        style={faceStyle}
+        className={`absolute overflow-hidden touch-none shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)] ${
           photoUrl ? (zoom > 1 ? 'cursor-grab active:cursor-grabbing' : '') : 'bg-[#E7E4DD]'
         }`}
       >
@@ -148,21 +161,25 @@ function CasePreview({ model, photoUrl, zoom, offset, onOffsetChange, onFrameSiz
 
         <CameraCutout layout={layout} />
 
-        {!photoUrl && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 text-center pointer-events-none">
-            {!model ? (
-              <span className="px-4 py-2 rounded-full bg-[#141414] text-white text-[13px] font-medium shadow-sm">
-                Select your phone to start
+        {!photoUrl && emptyLabel !== '' && (
+          onEmptyClick ? (
+            <button
+              type="button"
+              onClick={onEmptyClick}
+              className="absolute left-[14%] right-[14%] top-[42%] bottom-[30%] flex flex-col items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#141414]/45 bg-white/55 backdrop-blur-[1px] text-center px-3 hover:bg-white/75 hover:border-[#141414]/70 transition-colors cursor-pointer"
+            >
+              <ImagePlus className="w-6 h-6 text-[#141414]" aria-hidden="true" />
+              <span className="text-[14px] font-semibold text-[#141414] leading-tight">
+                {emptyLabel || 'Tap here to upload your photo'}
               </span>
-            ) : (
-              <span className="px-4 py-2 rounded-full bg-white/90 text-[#141414] text-[13px] font-medium shadow-sm border border-[#E5E5E3]">
-                {model}
+            </button>
+          ) : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 text-center pointer-events-none">
+              <span className="text-[22px] font-semibold text-white/80 tracking-[-0.01em] drop-shadow-[0_1px_1px_rgba(0,0,0,0.08)]">
+                {emptyLabel || 'Your photo here'}
               </span>
-            )}
-            <span className="text-[22px] font-semibold text-white/80 tracking-[-0.01em] drop-shadow-[0_1px_1px_rgba(0,0,0,0.08)]">
-              Your photo here
-            </span>
-          </div>
+            </div>
+          )
         )}
       </div>
     </div>
@@ -204,27 +221,71 @@ const FEATURES = [
   { title: 'Made in Dharmapuri', text: 'Printed and checked at our store before it ships.' },
 ];
 
-function StepHeading({ number, active, children }) {
+const BULLETS = [
+  'Tough two-layer case: soft inner shell, hard printed outer shell',
+  'Glossy HD print that wraps onto the sides',
+  "Raised edges keep the screen and camera off the table",
+  'Cut for your exact model, so buttons and port line up',
+];
+
+function PreviewModal({ model, photo, zoom, offset, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  // The preview is drawn bigger than the editor, so scale the drag offset to match.
+  const [scale, setScale] = useState(1);
   return (
-    <div className="flex items-center gap-3">
-      <span
-        className={`w-7 h-7 rounded-full border flex items-center justify-center text-[13px] font-medium ${
-          active ? 'border-[#141414] text-[#141414]' : 'border-[#C9C7C2] text-[#9A9A9A]'
-        }`}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Preview of your ${model} case`}
+      className="fixed inset-0 z-[100] bg-black/70 flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="relative bg-[#EFECE6] rounded-[16px] w-full max-w-[520px] max-h-[92vh] overflow-auto px-6 pt-12 pb-8 flex flex-col items-center"
+        onClick={(e) => e.stopPropagation()}
       >
-        {number}
-      </span>
-      <h2 className={`text-[16px] font-semibold ${active ? 'text-[#141414]' : 'text-[#9A9A9A]'}`}>{children}</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-3 right-3 w-10 h-10 flex items-center justify-center rounded-full text-[#141414] hover:bg-white/70 cursor-pointer"
+          aria-label="Close preview"
+        >
+          <X className="w-5 h-5" />
+        </button>
+        <CasePreview
+          model={model}
+          photoUrl={photo.url}
+          zoom={zoom}
+          offset={{ x: offset.x * scale, y: offset.y * scale }}
+          size="w-[250px] sm:w-[300px]"
+          onFrameSize={(f) => setScale(f.width / Math.max(1, offset.frameWidth || f.width))}
+        />
+        <p className="mt-6 text-[14px] text-[#4A4A4A] text-center">
+          This is how your {model} case will look. Colours print a little softer than on screen.
+        </p>
+      </div>
     </div>
   );
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   Page
+   Page: /customise/<model>
    ───────────────────────────────────────────────────────────────────────────── */
 export function CustomCasePage() {
-  const [brand, setBrand] = useState(BRANDS[0]);
-  const [model, setModel] = useState(null);
+  const { modelSlug: slug } = useParams();
+  const match = findModelBySlug(slug);
+  const brand = match?.brand;
+  const model = match?.model;
   const [photo, setPhoto] = useState(null); // { url, name, width, height }
   const [uploadError, setUploadError] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
@@ -233,17 +294,19 @@ export function CustomCasePage() {
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
+  const [showPreview, setShowPreview] = useState(false);
   const fileInputRef = useRef(null);
   const navigate = useNavigate();
   const { addItem } = useCart();
   const { customCaseProduct: product, isLoading: productsLoading } = useProductsContext();
 
   useEffect(() => {
+    if (!model) return;
     setPageMeta({
-      title: 'Build your own case | WrapStore',
-      description: 'Upload your photo and get it printed on a tough two-layer case made for your phone. Printed in Dharmapuri.',
+      title: `Custom photo case for ${model} | WrapStore`,
+      description: `Upload your photo and get it printed on a tough two-layer ${model} case. Printed in Dharmapuri.`,
     });
-  }, []);
+  }, [model]);
 
   // Free the object URL when the photo changes or the page closes
   useEffect(() => {
@@ -259,6 +322,7 @@ export function CustomCasePage() {
 
   const handleFile = (file) => {
     setUploadError('');
+    setOrderError('');
     if (!file) return;
     if (!customCase.acceptedTypes.includes(file.type)) {
       setUploadError('Please choose a JPG or PNG photo.');
@@ -281,32 +345,34 @@ export function CustomCasePage() {
     img.src = url;
   };
 
+  const openPicker = () => fileInputRef.current?.click();
+
   const removePhoto = () => {
     setPhoto(null);
     resetPlacement();
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const isLowRes =
-    photo && Math.min(photo.width, photo.height) < customCase.minRecommendedPx;
+  if (!match) return <Navigate to="/customise" replace />;
+
+  const isLowRes = photo && Math.min(photo.width, photo.height) < customCase.minRecommendedPx;
 
   const price = Number(product?.selling_price) || 0;
   const mrp = Number(product?.raw_mrp || product?.mrp) || 0;
   const hasPrice = price > 0;
-  const isSoldOut = Boolean(product) && (product.stock_status === 'OUT_OF_STOCK' || (product.available_stock ?? product.current_stock ?? 1) <= 0);
-  const canOrder = Boolean(model && photo && hasPrice && !isSoldOut && frameSize.width > 0 && !isSubmitting);
+  const percentOff = mrp > price && price > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
+  const isSoldOut =
+    Boolean(product) &&
+    (product.stock_status === 'OUT_OF_STOCK' || (product.available_stock ?? product.current_stock ?? 1) <= 0);
+  const canOrder = Boolean(photo && hasPrice && !isSoldOut && frameSize.width > 0 && !isSubmitting);
 
   const orderLabel = isSubmitting
     ? 'Uploading your photo…'
-    : !model
-      ? 'Select your phone to order'
-      : !photo
-        ? 'Upload your photo to order'
-        : !hasPrice
-          ? 'Ordering opens soon'
-          : isSoldOut
-            ? 'Not taking orders right now'
-            : `Add to bag · ${formatINR(price)}`;
+    : !hasPrice
+      ? 'Ordering opens soon'
+      : isSoldOut
+        ? 'Not taking orders right now'
+        : `Add to bag · ${formatINR(price)}`;
 
   const handleOrder = async () => {
     if (!canOrder || !supabase) return;
@@ -339,35 +405,62 @@ export function CustomCasePage() {
       if (!added) throw new Error('Could not add the case to your bag.');
       navigate('/cart');
     } catch (err) {
-      const msg = err?.message && err.message !== 'render' ? err.message : "We couldn't prepare your photo. Please try another one.";
+      const msg =
+        err?.message && err.message !== 'render' ? err.message : "We couldn't prepare your photo. Please try another one.";
       setOrderError(msg);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const whatsappHelpUrl = useMemo(() => {
-    if (!store.whatsappNumber) return '';
-    const text = 'Hi WrapStore, I have a question about custom printed cases.';
-    return `https://wa.me/${store.whatsappNumber}?text=${encodeURIComponent(text)}`;
-  }, []);
+  const brandLabel = BRAND_LABELS[brand] || brand;
+  const whatsappHelpUrl = store.whatsappNumber
+    ? `https://wa.me/${store.whatsappNumber}?text=${encodeURIComponent('Hi WrapStore, I have a question about custom printed cases.')}`
+    : '';
+  const toolButton =
+    'inline-flex items-center gap-2 h-11 px-4 rounded-[8px] text-[14px] font-medium transition-colors cursor-pointer';
 
   return (
     <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 md:px-6 lg:px-8 pt-5 pb-16 lg:pt-6 lg:pb-24">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex text-[13px] text-[#6B6B6B] items-center gap-2">
-        <Link to="/" className="hover:text-[#141414] transition-colors">
-          Home
-        </Link>
+      <nav aria-label="Breadcrumb" className="flex text-[13px] text-[#6B6B6B] items-center gap-2 flex-wrap">
+        <Link to="/" className="hover:text-[#141414] transition-colors">Home</Link>
         <span className="text-[#C9C7C2] select-none">/</span>
-        <span className="text-[#141414]">Build your own case</span>
+        <Link to="/customise" className="hover:text-[#141414] transition-colors">Customise</Link>
+        <span className="text-[#C9C7C2] select-none">/</span>
+        <span>{brandLabel}</span>
+        <span className="text-[#C9C7C2] select-none">/</span>
+        <span className="text-[#141414]">{model.replace(/^Samsung /, '')}</span>
       </nav>
 
-      {/* ── Builder ─────────────────────────────────────────────────────────── */}
-      <section className="mt-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-8 lg:gap-12">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={customCase.acceptedTypes.join(',')}
+        className="sr-only"
+        id="custom-photo"
+        onChange={(e) => handleFile(e.target.files?.[0])}
+      />
+
+      {/* ── Editor ──────────────────────────────────────────────────────────── */}
+      <section className="mt-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-8 lg:gap-12">
         {/* Preview */}
         <div className="lg:sticky lg:top-[96px] self-start">
-          <div className="bg-[#EFECE6] rounded-[16px] min-h-[440px] sm:min-h-[560px] lg:min-h-[640px] flex items-center justify-center py-10">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragOver(true);
+            }}
+            onDragLeave={() => setIsDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragOver(false);
+              handleFile(e.dataTransfer.files?.[0]);
+            }}
+            className={`rounded-[16px] min-h-[460px] sm:min-h-[580px] lg:min-h-[640px] flex items-center justify-center py-10 transition-colors ${
+              isDragOver ? 'bg-[#E4E0D8] ring-2 ring-[#141414] ring-dashed' : 'bg-[#EFECE6]'
+            }`}
+          >
             <CasePreview
               model={model}
               photoUrl={photo?.url}
@@ -375,6 +468,7 @@ export function CustomCasePage() {
               offset={offset}
               onOffsetChange={setOffset}
               onFrameSize={setFrameSize}
+              onEmptyClick={openPicker}
             />
           </div>
 
@@ -401,34 +495,74 @@ export function CustomCasePage() {
               </button>
             </div>
           )}
-          <p className="mt-3 text-center text-[13px] text-[#6B6B6B]">
+
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            {photo ? (
+              <>
+                <button type="button" onClick={() => setShowPreview(true)} className={`${toolButton} bg-white border border-[#E5E5E3] text-[#141414] hover:border-[#141414]`}>
+                  <Eye className="w-4 h-4" aria-hidden="true" /> Preview
+                </button>
+                <button type="button" onClick={openPicker} className={`${toolButton} bg-white border border-[#E5E5E3] text-[#141414] hover:border-[#141414]`}>
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" /> Change
+                </button>
+                <button type="button" onClick={removePhoto} className={`${toolButton} bg-[#FBEDEA] text-[#B3261E] hover:bg-[#F6DDD8]`}>
+                  <Trash2 className="w-4 h-4" aria-hidden="true" /> Delete
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={openPicker} className={`${toolButton} bg-[#141414] text-white hover:bg-[#2A2A2A]`}>
+                <Upload className="w-4 h-4" aria-hidden="true" /> Upload photo
+              </button>
+            )}
+          </div>
+
+          <p className="mt-3 text-[13px] text-[#6B6B6B]">
             {photo && zoom > 1 ? (
               <span className="inline-flex items-center gap-1.5">
-                <Move className="w-3.5 h-3.5" aria-hidden="true" /> Drag the photo to move it.
+                <Move className="w-3.5 h-3.5" aria-hidden="true" /> Drag the photo on the case to move it.
               </span>
+            ) : photo ? (
+              'Zoom in to move the photo. It also wraps onto the sides.'
             ) : (
-              'This is how your case will look. Your photo also wraps onto the sides.'
+              `JPG or PNG, up to ${customCase.maxUploadMb} MB. You can also drop a photo on the case.`
             )}
           </p>
+          {uploadError && (
+            <p role="alert" className="mt-2 text-[13px] text-[#B0521F]">{uploadError}</p>
+          )}
+          {isLowRes && (
+            <p className="mt-2 flex items-start gap-1.5 text-[13px] text-[#8A5A00]">
+              <AlertTriangle className="w-4 h-4 mt-[1px] shrink-0" aria-hidden="true" />
+              This photo is small, so the print may look soft. Use the original photo if you have it.
+            </p>
+          )}
         </div>
 
-        {/* Options */}
+        {/* Details */}
         <div>
-          <h1 className="type-display type-page text-[30px] sm:text-[34px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
-            Build your own case
+          <h1 className="type-display type-page text-[28px] sm:text-[34px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
+            Custom photo case for {model}
           </h1>
-          <p className="mt-2 text-[15px] text-[#4A4A4A]">
-            Your photo, printed on a tough two-layer case made for your phone.
+          <p className="mt-2 text-[14px] text-[#4A4A4A]">
+            Not your phone?{' '}
+            <Link to="/customise" className="font-medium text-[#141414] underline underline-offset-2 hover:text-[#B0521F]">
+              Change model
+            </Link>
           </p>
 
           <div className="mt-5 flex items-baseline gap-2 flex-wrap">
             {hasPrice ? (
               <>
-                <span className="text-[28px] font-semibold text-[#141414] tabular-nums">{formatINR(price)}</span>
+                <span className="text-[30px] font-semibold text-[#141414] tabular-nums">{formatINR(price)}</span>
                 {mrp > price && (
-                  <span className="text-[15px] text-[#9A9A9A] line-through tabular-nums">{formatINR(mrp)}</span>
+                  <span className="text-[16px] text-[#9A9A9A] line-through tabular-nums">{formatINR(mrp)}</span>
                 )}
-                <span className="text-[12px] text-[#6B6B6B]">Inclusive of all taxes</span>
+                {percentOff > 0 && (
+                  <span className="px-2 py-0.5 rounded-[4px] bg-[#FBEDEA] text-[#B3261E] text-[13px] font-semibold">
+                    {percentOff}% OFF
+                  </span>
+                )}
+                <span className="w-full text-[12px] text-[#6B6B6B]">Inclusive of all taxes</span>
               </>
             ) : productsLoading ? (
               <span className="h-8 w-28 rounded-[6px] bg-[#EFECE6] animate-pulse" aria-hidden="true" />
@@ -437,137 +571,25 @@ export function CustomCasePage() {
             )}
           </div>
 
-          {/* Step 1 */}
-          <div className="mt-8">
-            <StepHeading number={1} active>Select your phone</StepHeading>
-
-            <div role="tablist" aria-label="Phone brand" className="mt-4 inline-flex p-1 rounded-full bg-[#EFECE6]">
-              {BRANDS.map((b) => (
-                <button
-                  key={b}
-                  type="button"
-                  role="tab"
-                  aria-selected={brand === b}
-                  onClick={() => setBrand(b)}
-                  className={`px-4 h-9 rounded-full text-[14px] font-medium transition-colors cursor-pointer ${
-                    brand === b ? 'bg-[#141414] text-white' : 'text-[#141414] hover:bg-white/60'
-                  }`}
-                >
-                  {b}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label={`${brand} models`}>
-              {customCase.models[brand].map((m) => {
-                const selected = model === m;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => setModel(m)}
-                    className={`h-12 px-4 rounded-[8px] border text-left text-[14px] transition-colors cursor-pointer truncate ${
-                      selected
-                        ? 'border-[#141414] bg-white font-semibold text-[#141414] ring-1 ring-[#141414]'
-                        : 'border-[#E5E5E3] bg-white text-[#141414] hover:border-[#A3A3A3]'
-                    }`}
-                  >
-                    {m.replace(/^Samsung Galaxy /, 'Galaxy ')}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Step 2 */}
-          <div className="mt-8">
-            <StepHeading number={2} active={Boolean(model)}>Upload your photo</StepHeading>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={customCase.acceptedTypes.join(',')}
-              className="sr-only"
-              id="custom-photo"
-              disabled={!model}
-              onChange={(e) => handleFile(e.target.files?.[0])}
-            />
-
-            {photo ? (
-              <div className="mt-4 flex items-center gap-3 p-3 rounded-[8px] border border-[#E5E5E3] bg-white">
-                <img src={photo.url} alt="" className="w-12 h-12 rounded-[6px] object-cover shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[14px] font-medium text-[#141414] truncate">{photo.name}</p>
-                  <p className="text-[12px] text-[#6B6B6B]">{photo.width} × {photo.height} px</p>
-                </div>
-                <label
-                  htmlFor="custom-photo"
-                  className="text-[13px] font-medium text-[#141414] underline underline-offset-2 hover:text-[#B0521F] cursor-pointer"
-                >
-                  Change
-                </label>
-                <button
-                  type="button"
-                  onClick={removePhoto}
-                  className="w-9 h-9 flex items-center justify-center rounded-[6px] text-[#6B6B6B] hover:bg-[#F4F3F0] hover:text-[#141414] cursor-pointer"
-                  aria-label="Remove photo"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <label
-                htmlFor="custom-photo"
-                onDragOver={(e) => {
-                  if (!model) return;
-                  e.preventDefault();
-                  setIsDragOver(true);
-                }}
-                onDragLeave={() => setIsDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragOver(false);
-                  if (model) handleFile(e.dataTransfer.files?.[0]);
-                }}
-                className={`mt-4 flex flex-col items-center justify-center gap-1.5 h-[110px] rounded-[10px] border border-dashed text-center transition-colors ${
-                  !model
-                    ? 'border-[#E5E5E3] bg-white/60 cursor-not-allowed'
-                    : isDragOver
-                      ? 'border-[#141414] bg-white cursor-pointer'
-                      : 'border-[#C9C7C2] bg-white hover:border-[#141414] cursor-pointer'
-                }`}
-              >
-                {model ? (
-                  <ImagePlus className="w-5 h-5 text-[#141414]" aria-hidden="true" />
-                ) : (
-                  <Upload className="w-5 h-5 text-[#A3A3A3]" aria-hidden="true" />
-                )}
-                <span className={`text-[14px] font-medium ${model ? 'text-[#141414]' : 'text-[#9A9A9A]'}`}>
-                  {model ? 'Choose a photo or drop it here' : 'Select your phone first'}
-                </span>
-                <span className="text-[12px] text-[#A3A3A3]">JPG or PNG, up to {customCase.maxUploadMb} MB</span>
-              </label>
-            )}
-
-            {uploadError && (
-              <p role="alert" className="mt-2 text-[13px] text-[#B0521F]">{uploadError}</p>
-            )}
-            {isLowRes && (
-              <p className="mt-2 flex items-start gap-1.5 text-[13px] text-[#8A5A00]">
-                <AlertTriangle className="w-4 h-4 mt-[1px] shrink-0" aria-hidden="true" />
-                This photo is small, so the print may look soft. Use the original photo if you have it.
-              </p>
-            )}
-          </div>
+          <ul className="mt-6 space-y-2.5">
+            {BULLETS.map((b) => (
+              <li key={b} className="flex items-start gap-2.5 text-[15px] leading-[22px] text-[#4A4A4A]">
+                <Check className="w-4 h-4 mt-[3px] text-[#141414] shrink-0" aria-hidden="true" />
+                {b}
+              </li>
+            ))}
+            <li className="flex items-start gap-2.5 text-[15px] leading-[22px] text-[#4A4A4A]">
+              <Truck className="w-4 h-4 mt-[3px] text-[#141414] shrink-0" aria-hidden="true" />
+              Printed in {customCase.printDays}. Tamil Nadu 2 to 4 days, other states up to 1 week.
+            </li>
+          </ul>
 
           {/* Order */}
           <button
             type="button"
             onClick={handleOrder}
             disabled={!canOrder}
-            className={`mt-8 w-full h-[52px] rounded-[10px] text-[15px] font-semibold transition-colors ${
+            className={`mt-8 w-full h-[54px] rounded-[10px] text-[15px] font-semibold transition-colors ${
               canOrder
                 ? 'bg-[#141414] text-white hover:bg-[#2A2A2A] cursor-pointer'
                 : 'bg-[#E7E4DD] text-[#6B6B6B] cursor-not-allowed'
@@ -576,22 +598,29 @@ export function CustomCasePage() {
             {isSubmitting && <Loader2 className="inline w-4 h-4 mr-2 animate-spin align-[-3px]" aria-hidden="true" />}
             {orderLabel}
           </button>
+          {!photo && hasPrice && !isSoldOut && (
+            <p className="mt-2 text-[13px] text-[#B3261E]">Please add your photo before adding this to your bag.</p>
+          )}
           {orderError && (
             <p role="alert" className="mt-2 text-[13px] text-[#B0521F]">{orderError}</p>
           )}
 
-          <p className="mt-4 flex items-center gap-2 text-[13px] text-[#4A4A4A] flex-wrap">
-            <Truck className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>
-              Printed in {customCase.printDays} · Tamil Nadu 2 to 4 days · Other states up to 1 week
-            </span>
-          </p>
-          <p className="mt-3 text-[12px] leading-[18px] text-[#6B6B6B]">
+          <p className="mt-5 text-[12px] leading-[18px] text-[#6B6B6B]">
             By ordering, you confirm the photo is yours to use. We don't print brand logos, film or cartoon
             characters or celebrity photos, and will refund if we can't print yours.
           </p>
         </div>
       </section>
+
+      {showPreview && photo && (
+        <PreviewModal
+          model={model}
+          photo={photo}
+          zoom={zoom}
+          offset={{ ...offset, frameWidth: frameSize.width }}
+          onClose={() => setShowPreview(false)}
+        />
+      )}
 
       {/* ── About the case ──────────────────────────────────────────────────── */}
       <section className="mt-20 lg:mt-24" aria-labelledby="about-case">

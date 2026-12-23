@@ -58,3 +58,24 @@ export function getCameraLayout(model = '') {
 }
 
 export default customCase;
+
+/** Brand names as customers know them (the config groups iPhones under "iPhone"). */
+export const BRAND_LABELS = { iPhone: 'Apple', Samsung: 'Samsung' };
+
+/** "iPhone 17 Pro Max" → "iphone-17-pro-max", "Samsung Galaxy S25+" → "samsung-galaxy-s25-plus" */
+export function modelSlug(model = '') {
+  return model
+    .toLowerCase()
+    .replace(/\+/g, '-plus')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/** Finds { brand, model } for a URL slug, or null if we don't print that model. */
+export function findModelBySlug(slug = '') {
+  for (const [brand, models] of Object.entries(customCase.models)) {
+    const model = models.find((m) => modelSlug(m) === slug);
+    if (model) return { brand, model };
+  }
+  return null;
+}
