@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Upload, Truck, ImagePlus, X, ZoomIn, Move, AlertTriangle, Loader2, Eye, RefreshCw, Trash2, Check } from 'lucide-react';
 import { customCase, getCameraLayout, findModelBySlug, BRAND_LABELS } from '../config/customCase';
 import { CameraCutout } from '../components/case/CameraCutout';
+import { GlassCaseFrame, GlassCaseOverlay } from '../components/case/GlassCase';
 import { store } from '../config/store';
 import { SHIPPING_CHARGES } from '../config/policies';
 import { formatINR } from '../lib/currency';
@@ -13,6 +14,8 @@ import { useCart } from '../context/CartContext';
 
 const UPLOAD_BUCKET = 'custom-case-uploads';
 const MAX_OUTPUT_PX = 4000;
+// Printed face of the black-framed glass case, relative to the case width (see GlassCase.jsx)
+const GLASS_FACE_STYLE = { inset: '2.29cqw 1.93cqw', borderRadius: '15cqw' };
 
 /**
  * Renders exactly the part of the photo the customer framed on the case
@@ -74,6 +77,7 @@ export function CasePreview({
   const dragRef = useRef(null);
   const layout = getCameraLayout(model || '');
   const isSamsung = layout.startsWith('samsung');
+  const isGlass = layout === 'iphone-17';
 
   const clamp = useCallback(
     (x, y) => {
@@ -111,26 +115,32 @@ export function CasePreview({
 
   // Sizes scale with the phone's width (cqw), so small copies keep the same shape.
   const radius = { borderRadius: isSamsung ? '13.1cqw' : '17.7cqw' };
-  const faceStyle = { inset: '3.46cqw', borderRadius: isSamsung ? '10cqw' : '14.6cqw' };
+  const faceStyle = isGlass ? GLASS_FACE_STYLE : { inset: '3.46cqw', borderRadius: isSamsung ? '10cqw' : '14.6cqw' };
   const photoStyle = {
     transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
   };
 
   return (
     <div className={`relative ${size} aspect-[71.5/146.7]`} style={{ containerType: 'inline-size' }}>
-      {/* Side buttons */}
-      <span className="absolute -left-[3px] top-[18%] w-[4px] h-[5%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
-      <span className="absolute -left-[3px] top-[26%] w-[4px] h-[9%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
-      <span className="absolute -left-[3px] top-[37%] w-[4px] h-[9%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
-      <span className="absolute -right-[3px] top-[28%] w-[4px] h-[13%] rounded-r-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
+      {isGlass ? (
+        <GlassCaseFrame />
+      ) : (
+        <>
+          {/* Side buttons */}
+          <span className="absolute -left-[3px] top-[18%] w-[4px] h-[5%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
+          <span className="absolute -left-[3px] top-[26%] w-[4px] h-[9%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
+          <span className="absolute -left-[3px] top-[37%] w-[4px] h-[9%] rounded-l-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
+          <span className="absolute -right-[3px] top-[28%] w-[4px] h-[13%] rounded-r-[3px] bg-gradient-to-b from-[#D9D9DC] via-[#A7A8AC] to-[#C9CACD]" aria-hidden="true" />
 
-      {/* Metal frame of the case */}
-      <div
-        style={radius}
-        className={`absolute inset-0 shadow-[0_30px_50px_-22px_rgba(20,20,20,0.45),0_6px_14px_-6px_rgba(20,20,20,0.25)] bg-[linear-gradient(100deg,#8E8F93_0%,#E9E9EB_6%,#B5B6BA_14%,#F2F2F4_45%,#C6C7CA_78%,#EDEDEF_92%,#86878B_100%)]`}
-      >
-        <div style={radius} className={`absolute inset-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),inset_0_-1px_2px_rgba(0,0,0,0.25)]`} />
-      </div>
+          {/* Metal frame of the case */}
+          <div
+            style={radius}
+            className={`absolute inset-0 shadow-[0_30px_50px_-22px_rgba(20,20,20,0.45),0_6px_14px_-6px_rgba(20,20,20,0.25)] bg-[linear-gradient(100deg,#8E8F93_0%,#E9E9EB_6%,#B5B6BA_14%,#F2F2F4_45%,#C6C7CA_78%,#EDEDEF_92%,#86878B_100%)]`}
+          >
+            <div style={radius} className={`absolute inset-[2px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),inset_0_-1px_2px_rgba(0,0,0,0.25)]`} />
+          </div>
+        </>
+      )}
 
       {/* Back face */}
       <div
@@ -153,22 +163,33 @@ export function CasePreview({
             draggable={false}
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#ECE9E3] to-[#DEDAD2]" />
+          <div
+            className={`absolute inset-0 ${
+              isGlass
+                ? 'bg-[radial-gradient(75%_52%_at_50%_50%,#FCFCFC_0%,#EFEFEF_50%,#D6D6D6_100%)]'
+                : 'bg-gradient-to-br from-[#ECE9E3] to-[#DEDAD2]'
+            }`}
+          />
         )}
 
-        {/* Gloss */}
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.28)_0%,rgba(255,255,255,0)_38%,rgba(255,255,255,0)_70%,rgba(255,255,255,0.10)_100%)]" />
-
-        <CameraCutout layout={layout} />
+        {!isGlass && (
+          <>
+            {/* Gloss */}
+            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.28)_0%,rgba(255,255,255,0)_38%,rgba(255,255,255,0)_70%,rgba(255,255,255,0.10)_100%)]" />
+            <CameraCutout layout={layout} />
+          </>
+        )}
 
         {!photoUrl && emptyLabel !== '' && (
           onEmptyClick ? (
             <button
               type="button"
               onClick={onEmptyClick}
-              className="absolute left-[14%] right-[14%] top-[42%] bottom-[30%] flex flex-col items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#141414]/45 bg-white/55 backdrop-blur-[1px] text-center px-3 hover:bg-white/75 hover:border-[#141414]/70 transition-colors cursor-pointer"
+              className={`absolute flex flex-col items-center justify-center gap-2 ${
+                isGlass ? 'left-[15%] right-[15%] top-[44%] h-[12.5%] rounded-[8px]' : 'left-[14%] right-[14%] top-[42%] bottom-[30%] rounded-[12px]'
+              } border-2 border-dashed border-[#141414]/45 bg-white/55 backdrop-blur-[1px] text-center px-3 hover:bg-white/75 hover:border-[#141414]/70 transition-colors cursor-pointer`}
             >
-              <ImagePlus className="w-6 h-6 text-[#141414]" aria-hidden="true" />
+              {!isGlass && <ImagePlus className="w-6 h-6 text-[#141414]" aria-hidden="true" />}
               <span className="text-[14px] font-semibold text-[#141414] leading-tight">
                 {emptyLabel || 'Tap here to upload your photo'}
               </span>
@@ -182,6 +203,8 @@ export function CasePreview({
           )
         )}
       </div>
+
+      {isGlass && <GlassCaseOverlay hasPhoto={Boolean(photoUrl)} />}
     </div>
   );
 }
