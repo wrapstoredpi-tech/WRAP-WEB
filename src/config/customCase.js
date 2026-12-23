@@ -41,26 +41,6 @@ export const customCase = {
   },
 };
 
-/**
- * Camera layout used to draw the cut-out on the preview, matching each model's real back:
- *  iphone-17-pro  full-width camera plateau, 3 lenses in a triangle (17 Pro / 18 Pro, and Pro Max)
- *  iphone-pro     square bump, 3 lenses in a triangle (15 Pro, 16 Pro / Pro Max)
- *  iphone-pill    square bump, 2 lenses stacked in a vertical pill (16)
- *  iphone-17      black-framed glass case, lenses in a black pill, flash beside it (17)
- *  iphone-dual    square bump, 2 lenses on a diagonal (15 and older)
- *  samsung-ultra  3 large lenses in a column + periscope, flash and laser AF beside them
- *  samsung        3 lenses in a column + flash
- */
-export function getCameraLayout(model = '') {
-  const m = model.toLowerCase();
-  if (m.includes('samsung') || m.includes('galaxy')) return m.includes('ultra') ? 'samsung-ultra' : 'samsung';
-  if (/iphone 1[78] pro/.test(m)) return 'iphone-17-pro'; // 18 Pro keeps the 17 Pro plateau
-  if (m.includes('pro')) return 'iphone-pro';
-  if (/iphone 17\b/.test(m)) return 'iphone-17';
-  if (/iphone 16\b/.test(m)) return 'iphone-pill';
-  return 'iphone-dual';
-}
-
 export default customCase;
 
 /** Brand names as customers know them (the config groups iPhones under "iPhone"). */
