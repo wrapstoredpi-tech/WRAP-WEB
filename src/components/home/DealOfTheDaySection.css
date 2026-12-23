@@ -1,57 +1,81 @@
-/* Deal of the day: a museum room as one flat picture (public/deal/museum.webp).
-   Everything in the glass case is placed in % of that picture. */
-.dd { position: relative; height: 560px; overflow: hidden; isolation: isolate; border-radius: 8px; background: #0d0f0e; color: #fff; }
-.dd-scene { --h: 560px; position: absolute; top: 0; left: 50%; height: var(--h); width: calc(var(--h) * 2.1714); margin-left: calc(var(--h) * -1.0857); }
+/* Deal of the day: a shop on a night street (public/deal/street.webp, shutter up;
+   street-shut.webp, shutter down). Everything in the window is placed in % of that picture. */
+.dd { position: relative; height: 600px; overflow: hidden; isolation: isolate; border-radius: 8px; background: #0d0f0e; color: #fff; }
+.dd-scene { --h: 600px; position: absolute; top: 0; height: var(--h); width: calc(var(--h) * 2.1714); left: 50%; margin-left: calc(var(--h) * -1.0857); }
 .dd-room { display: block; width: 100%; max-width: none; height: 100%; }
+/* the street with the shutter down lies on top and fades while the shutter rolls up */
+.dd-closed { position: absolute; inset: 0; transition: opacity 1.1s ease 0.25s; }
+.dd-open .dd-closed { opacity: 0; }
 
-.dd-item { position: absolute; left: 60%; width: 22.2%; bottom: 17.6%; height: 49%; display: flex; align-items: flex-end; justify-content: center; }
-.dd-item::before { content: ''; position: absolute; left: 10%; right: 4%; bottom: -1%; height: 9%; border-radius: 50%; background: rgba(0, 0, 0, 0.72); filter: blur(7px); }
-.dd-item img { position: relative; max-width: 100%; max-height: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: brightness(0.88) sepia(0.12); }
-/* photos that can't be cut out stand in the case as a framed print */
-.dd-framed img { width: auto; height: 96%; aspect-ratio: 4 / 5; object-fit: cover; border: 8px solid #f4efe6; border-radius: 2px; background: #f4efe6; }
+/* the square white product photo is the lit window; multiply lets the frame's shadow fall on it */
+.dd-win { position: absolute; left: 55.65%; top: 8.3%; width: 29.1%; height: 63.9%; padding: 0.55%; overflow: hidden; mix-blend-mode: multiply; }
+.dd-win img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.dd-glow { position: absolute; left: 55.1%; top: 7.2%; width: 30.5%; height: 66.2%; pointer-events: none; box-shadow: 0 0 90px 12px rgba(255, 240, 214, 0.18); opacity: 0; transition: opacity 1s 0.6s; }
+.dd-open .dd-glow { opacity: 1; }
 
-/* front pane: a soft diagonal reflection and a lit top edge */
-.dd-pane {
-  position: absolute; left: 58.4%; width: 28.4%; top: 23.1%; height: 68%;
-  border-top: 1px solid rgba(255, 233, 200, 0.33);
-  background: linear-gradient(112deg, transparent 12%, rgba(255, 255, 255, 0.067) 12.4%, rgba(255, 255, 255, 0.03) 30%, transparent 30.4%, transparent 36%, rgba(255, 255, 255, 0.05) 36.4%, rgba(255, 255, 255, 0.02) 43%, transparent 43.4%);
-}
-.dd-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(10, 12, 11, 0.85) 0, rgba(10, 12, 11, 0.69) 34%, rgba(10, 12, 11, 0) 58%); }
+/* the shutter itself: the only movement, when it is lifted */
+.dd-shutter { position: absolute; left: 55.65%; top: 8.33%; width: 29.5%; height: 63.95%; padding: 0; border: 0; background: none; overflow: hidden; cursor: pointer; }
+.dd-shutter img { position: absolute; left: 0; top: 0; display: block; width: 100%; max-width: none; height: auto; transition: transform 1.25s cubic-bezier(0.45, 0.05, 0.25, 1); }
+@media (hover: hover) { .dd-shutter:hover img { transform: translateY(-3%); } }
+.dd-shutter:focus-visible { outline: 3px solid #ffb43a; outline-offset: 4px; }
+.dd-open .dd-shutter { pointer-events: none; }
+.dd-open .dd-shutter img { transform: translateY(-101%); }
 
-/* the only animation: the spotlight comes up once */
-.dd-dark { position: absolute; inset: 0; pointer-events: none; background: #070908; opacity: 0.86; transition: opacity 1.8s ease-out 0.2s; }
-.dd-lit .dd-dark { opacity: 0; }
+.dd-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(8, 11, 16, 0.72) 0, rgba(8, 11, 16, 0.6) 38%, rgba(8, 11, 16, 0) 56%); }
 
-.dd-copy { position: absolute; left: 56px; bottom: 56px; width: 480px; }
-.dd-eyebrow { font-size: 15px; color: #d5d0c6; }
-.dd-title { margin: 8px 0 22px; font-size: 108px; line-height: 0.9; color: #fff; }
-.dd-name { font-size: 18px; line-height: 1.4; font-weight: 500; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.dd-copy { position: absolute; z-index: 4; left: 56px; bottom: 56px; width: 480px; }
+.dd-eyebrow { margin: 0; font-size: 34px; line-height: 1; color: #fff; }
+.dd-name { margin-top: 8px; font-size: 20px; line-height: 1.35; font-weight: 500; color: #e9e7e2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dd-name a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.dd-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 6px; font-size: 15px; font-variant-numeric: tabular-nums; }
-.dd-price b { font-size: 26px; font-weight: 700; }
-.dd-price s { color: #d5d0c6; }
-.dd-low { font-weight: 600; color: #f2b48c; }
-.dd-cta { display: inline-flex; align-items: center; min-height: 48px; margin-top: 26px; padding: 0 30px; border-radius: 99px; background: #fff; color: #141414; font-size: 15px; font-weight: 600; transition: background-color 0.2s; }
+.dd-was { display: block; margin-top: 36px; font: 400 54px/1 'Bebas Neue', Inter, sans-serif; color: #a9b0ba; text-decoration-thickness: 3px; }
+.dd-now { display: flex; align-items: center; height: 0.86em; margin: 12px 0 0 -0.02em; font: 400 196px/1 'Bebas Neue', Inter, sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.dd-now.dd-long { font-size: 160px; }
+/* the hidden first digit: a yellow "?" that flips over to the digit */
+.dd-tile { position: relative; display: block; width: 0.5em; height: 0.82em; margin: 0 0.035em; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; perspective: 700px; transition: width 0.5s ease 0.9s, margin 0.5s ease 0.9s; }
+.dd-turn { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 0.65s cubic-bezier(0.3, 0.7, 0.2, 1) 0.8s; }
+.dd-turn > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; -webkit-backface-visibility: hidden; backface-visibility: hidden; border-radius: 0.05em; line-height: 1; padding-top: 0.06em; }
+.dd-q { background: #ffb43a; color: #101010; }
+.dd-a { transform: rotateX(180deg); }
+.dd-tile:focus-visible { outline: 3px solid #fff; outline-offset: 5px; }
+.dd-open .dd-turn { transform: rotateX(180deg); }
+.dd-open .dd-tile { width: 0.385em; margin: 0; cursor: default; }
+
+.dd-save { display: block; height: 1.5em; margin-top: 14px; font-size: 17px; font-weight: 500; opacity: 0; transition: opacity 0.4s 1.3s; }
+.dd-save em { font-style: normal; color: #f2b48c; }
+.dd-open .dd-save { opacity: 1; }
+.dd-cta { display: inline-flex; align-items: center; justify-content: center; min-width: 220px; min-height: 54px; margin-top: 20px; padding: 0 34px; border: 0; border-radius: 99px; background: #fff; color: #141414; font: 600 16px/1 Inter, sans-serif; cursor: pointer; transition: background-color 0.2s; }
 .dd-cta:hover { background: #f0efec; }
+.dd-lift, .dd-lift:hover { background: #ffb43a; }
 .dd-cta:focus-visible, .dd-name a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
-/* phones and tablets: the case on top, words below */
-@media (max-width: 1023px) {
-  .dd { height: auto; padding-top: 438px; }
-  .dd-scene { --h: 440px; margin-left: calc(var(--h) * -1.565); }
-  .dd-shade { background: linear-gradient(rgba(13, 15, 14, 0) 345px, #0d0f0e 438px); }
-  .dd-copy { position: relative; left: 0; bottom: 0; width: auto; padding: 0 20px 26px; }
-  .dd-title { margin: 4px 0 14px; font-size: 76px; }
-  .dd-name { font-size: 16px; }
-  .dd-price b { font-size: 24px; }
-  .dd-cta { margin-top: 20px; }
+/* tablets: the window on the right, words beside it */
+@media (max-width: 1100px) {
+  .dd { height: 52vw; }
+  .dd-shade { background: linear-gradient(90deg, rgba(8, 11, 16, 0.72) 0, rgba(8, 11, 16, 0.5) 36%, rgba(8, 11, 16, 0) 45%); }
+  .dd-scene { --h: 52vw; left: auto; right: 0; margin: 0; }
+  .dd-copy { left: 4vw; bottom: auto; top: 50%; transform: translateY(-50%); width: 40vw; }
+  .dd-eyebrow { font-size: 28px; }
+  .dd-name { font-size: 17px; }
+  .dd-was { margin-top: 2.6vw; font-size: 4.6vw; }
+  .dd-now { font-size: 13.6vw; }
+  .dd-now.dd-long { font-size: 11vw; }
+  .dd-save { margin-top: 1.2vw; font-size: 15px; }
+  .dd-cta { min-width: 190px; margin-top: 1.6vw; }
 }
-/* wide enough to run past the picture's right edge: pin it there instead */
-@media (min-width: 560px) and (max-width: 1023px) {
-  .dd { padding-top: 478px; }
-  .dd-scene { --h: 480px; left: auto; right: 0; margin-left: 0; }
-  .dd-shade { background: linear-gradient(rgba(13, 15, 14, 0) 385px, #0d0f0e 478px); }
-  .dd-copy { padding: 0 32px 32px; }
+/* phones: the window on top, words below */
+@media (max-width: 760px) {
+  .dd { height: auto; padding-top: calc(117vw - 32px); }
+  .dd-scene { --h: calc(117vw - 30px); left: 50%; right: auto; margin-left: calc(var(--h) * 2.1714 * -0.7); }
+  .dd-shade { background: linear-gradient(rgba(8, 11, 16, 0) calc(94vw - 32px), #080b10 calc(117vw - 34px)); }
+  .dd-copy { position: relative; left: 0; top: 0; transform: none; width: auto; padding: 4px 20px 26px; }
+  .dd-name { margin-top: 4px; font-size: 17px; }
+  .dd-was { margin-top: 20px; font-size: 44px; }
+  .dd-now { font-size: min(35vw, 160px); }
+  .dd-now.dd-long { font-size: min(27vw, 124px); }
+  .dd-save { margin-top: 10px; }
+  .dd-cta { display: flex; width: 100%; min-height: 52px; margin-top: 14px; }
 }
-@media (max-width: 359px) { .dd-title { font-size: 64px; } }
-@media (prefers-reduced-motion: reduce) { .dd-dark { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .dd-closed, .dd-glow, .dd-shutter img, .dd-tile, .dd-turn, .dd-save { transition: none !important; }
+}
