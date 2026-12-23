@@ -18,6 +18,8 @@ export const customCase = {
   printDays: '1 to 2 days',
   models: {
     iPhone: [
+      'iPhone 18 Pro Max',
+      'iPhone 18 Pro',
       'iPhone 17 Pro Max',
       'iPhone 17 Pro',
       'iPhone 17',
@@ -41,7 +43,7 @@ export const customCase = {
 
 /**
  * Camera layout used to draw the cut-out on the preview, matching each model's real back:
- *  iphone-17-pro  full-width camera plateau, 3 lenses in a triangle (17 Pro / Pro Max)
+ *  iphone-17-pro  full-width camera plateau, 3 lenses in a triangle (17 Pro / 18 Pro, and Pro Max)
  *  iphone-pro     square bump, 3 lenses in a triangle (15 Pro, 16 Pro / Pro Max)
  *  iphone-pill    square bump, 2 lenses stacked in a vertical pill (16, 17)
  *  iphone-dual    square bump, 2 lenses on a diagonal (15 and older)
@@ -51,7 +53,7 @@ export const customCase = {
 export function getCameraLayout(model = '') {
   const m = model.toLowerCase();
   if (m.includes('samsung') || m.includes('galaxy')) return m.includes('ultra') ? 'samsung-ultra' : 'samsung';
-  if (/iphone 17 pro/.test(m)) return 'iphone-17-pro';
+  if (/iphone 1[78] pro/.test(m)) return 'iphone-17-pro'; // 18 Pro keeps the 17 Pro plateau
   if (m.includes('pro')) return 'iphone-pro';
   if (/iphone 1[67]\b/.test(m)) return 'iphone-pill';
   return 'iphone-dual';
