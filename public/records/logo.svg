@@ -1,0 +1,13 @@
+<svg viewBox="0 0 250 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Outer Rectangular Border -->
+  <rect x="2" y="2" width="246" height="64" stroke="#141414" stroke-width="3.5" fill="none"/>
+  
+  <!-- Left Solid Inverted Block for WRAP -->
+  <rect x="9" y="9" width="114" height="50" fill="#141414"/>
+  
+  <!-- "WRAP" Inverted Text -->
+  <text x="66" y="43" fill="#FFFFFF" font-family="Poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" letter-spacing="0.1em" text-anchor="middle">WRAP</text>
+  
+  <!-- "STORE" Text -->
+  <text x="184" y="43" fill="#141414" font-family="Poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" letter-spacing="0.12em" text-anchor="middle">STORE</text>
+</svg>

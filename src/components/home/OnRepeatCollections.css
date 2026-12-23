@@ -1,0 +1,67 @@
+/* Trending collections: album sleeves on an oak shelf (public/records).
+   --size sleeve, --ledge distance from the top to the shelf, --rise how far the record comes up. */
+.rec {
+  --size: 328px; --ledge: 700px; --rise: 202px; --gap: 36px;
+  --pad: max(32px, calc((100% - 1216px) / 2));
+  position: relative; height: 828px; overflow: hidden; color: #fff;
+  background: #1b2b25 url(/records/wall-d.webp) 50% calc(var(--ledge) - 709px) / max(2640px, 100%) 990px no-repeat;
+}
+.rec-head { position: absolute; z-index: 3; left: var(--pad); right: var(--pad); top: 46px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.rec-head > * { pointer-events: auto; }
+.rec-head h2 { font: 400 72px/0.9 'Bebas Neue', Inter, sans-serif; text-transform: uppercase; }
+.rec-head p { margin-top: 8px; font-size: 16px; color: #dfe6df; }
+.rec-arrows { display: flex; gap: 4px; margin: 4px -12px 0 0; }
+.rec-arrows button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff; cursor: pointer; }
+.rec-arrows button:hover { background: rgba(255, 255, 255, 0.12); }
+.rec-arrows button:disabled { opacity: 0.3; cursor: default; background: none; }
+.rec-arrows button:focus-visible { outline: 2px solid #fff; }
+
+.rec-row { position: absolute; inset: 0; display: flex; gap: var(--gap); overflow: auto hidden; scroll-snap-type: x mandatory; scroll-padding-left: var(--pad); padding: calc(var(--ledge) - var(--size)) var(--pad) 0; scrollbar-width: none; }
+.rec-row::-webkit-scrollbar { display: none; }
+.rec-item { position: relative; flex: none; width: var(--size); height: max-content; scroll-snap-align: start; outline: 0; -webkit-tap-highlight-color: transparent; }
+.rec-sleeve { display: block; position: relative; width: var(--size); height: var(--size); isolation: isolate; }
+/* where the sleeve touches the shelf */
+.rec-sleeve::after { content: ''; position: absolute; z-index: -1; left: -1%; right: -3%; bottom: -8px; height: 12px; background: radial-gradient(50% 50% at 50% 40%, rgba(10, 5, 2, 0.8), rgba(10, 5, 2, 0)); }
+
+/* the record: plain colour, a layer of light that stays still, and a label that turns */
+.rec-disc { position: absolute; left: 3%; top: 0; width: 94%; aspect-ratio: 1; border-radius: 50%; background: var(--vinyl); transform: translateY(-10px); transition: transform 1s cubic-bezier(0.25, 0.8, 0.25, 1), background-color 0.4s; box-shadow: 10px 14px 26px -4px rgba(4, 16, 10, 0.55); }
+.rec-disc > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rec-on .rec-disc { transform: translateY(calc(var(--rise) * -1)); }
+.rec-label { position: absolute; inset: 32%; border-radius: 50%; background: #f3efe6; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), inset 0 0 0 5px #f3efe6, inset 0 0 0 6px rgba(20, 20, 20, 0.2); }
+.rec-on .rec-label { animation: rec-spin 5s linear infinite; }
+.rec-label img { position: absolute; left: 19%; top: 19%; width: 62%; }
+.rec-label::after { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #22352d; }
+@keyframes rec-spin { to { transform: rotate(1turn); } }
+
+.rec-front { position: absolute; inset: 0; container-type: inline-size; border-radius: 2px; overflow: hidden; background: var(--sleeve); color: var(--ink); transition: background-color 0.4s; box-shadow: -3px 0 7px rgba(4, 16, 10, 0.4), 12px 5px 24px -6px rgba(4, 16, 10, 0.7), 0 -3px 10px rgba(4, 16, 10, 0.3); }
+.rec-item:focus-visible .rec-front { outline: 3px solid #fff; outline-offset: 4px; }
+.rec-title { position: absolute; left: 5.5cqw; right: 5.5cqw; top: 0; height: 19.5cqw; display: flex; align-items: center; padding-top: 0.06em; font-family: 'Bebas Neue', Inter, sans-serif; line-height: 1; text-transform: uppercase; white-space: nowrap; }
+/* ring wear, paper grain, card edge */
+.rec-finish { position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(circle at 50% 50%, #fff0 45.5%, #ffffff1c 46.4%, #fff0 47.6%, #0000 48.4%, #00000012 49.2%, #0000 50.4%), linear-gradient(90deg, #0003, #0000 1.4%, #ffffff40 2%, #fff0 3.4%), linear-gradient(#ffffff2b, #fff0 40%, #0000 72%, #00000026); box-shadow: inset 0 1px 0 #ffffff80, inset -1px 0 0 #00000030; }
+.rec-finish::after { content: ''; position: absolute; inset: 0; background: url(/records/grain.webp) 0 0 / 160px; opacity: 0.5; }
+
+/* the photo fills everything under the title: a studio photo stays whole and its light
+   backdrop carries on to the edges, any other photo covers the space */
+.rec-pic { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 80.5%; display: flex; justify-content: flex-end; background: #f1f0ec; }
+.rec-pic i { flex: 1 1 0; min-width: 0; margin-right: -0.5px; }
+.rec-pic img + i { margin: 0 0 0 -0.5px; }
+.rec-flush img + i, .rec-cover i { display: none; }
+.rec-art { flex: none; display: block; width: auto; max-width: 100%; height: 100%; object-fit: contain; object-position: 100% 100%; }
+.rec-cover .rec-art { width: 100%; object-fit: cover; object-position: 50% 50%; }
+
+.rec-caption { display: flex; align-items: center; justify-content: space-between; height: 48px; margin-top: 38px; font-size: 17px; font-weight: 500; color: #e8ede8; }
+.rec-cta { display: inline-flex; align-items: center; min-height: 46px; padding: 0 22px; border-radius: 99px; background: #fff; color: #141414; font-size: 15px; font-weight: 600; opacity: 0; transform: translateY(5px); transition: opacity 0.35s 0.15s, transform 0.35s 0.15s; }
+.rec-on .rec-cta { opacity: 1; transform: none; }
+
+@media (max-width: 760px) {
+  .rec { --size: min(292px, 75vw); --ledge: 602px; --rise: 176px; --gap: 18px; --pad: calc((100% - var(--size)) / 2); height: 724px; background-image: url(/records/wall-m.webp); background-position: 50% calc(var(--ledge) - 688px); background-size: 800px 960px; }
+  .rec-head { top: 36px; left: 16px; right: 16px; }
+  .rec-head h2 { font-size: 60px; }
+  .rec-arrows { display: none; }
+  .rec-item { scroll-snap-align: center; }
+  .rec-caption { margin-top: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-disc, .rec-cta { transition: none; }
+  .rec-on .rec-label { animation: none; }
+}
