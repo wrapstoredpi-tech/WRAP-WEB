@@ -1,11 +1,11 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useProductsContext } from '../../context/ProductsContext';
 import { usePhoneContext } from '../../context/PhoneContext';
 import { groupProductsByDesign } from '../../lib/models';
-import { formatINR } from '../../lib/currency';
 import { ProductCard } from './ProductCard';
+import { OnRepeatCollections } from './OnRepeatCollections';
 import { collectionNameToSlug } from '../../config/collections';
 import { CollectionModelModal } from '../collection/CollectionModelModal';
 
@@ -18,14 +18,6 @@ export function NewInAndCollections() {
 
   // Category pill horizontal scrolling controls (matching Featured Products)
   const pillContainerRef = useRef(null);
-  const collectionsScrollRef = useRef(null);
-
-  const handleCollectionsScroll = useCallback((direction) => {
-    const el = collectionsScrollRef.current;
-    if (!el) return;
-    const distance = direction === 'left' ? -380 : 380;
-    el.scrollBy({ left: distance, behavior: 'smooth' });
-  }, []);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -208,15 +200,6 @@ export function NewInAndCollections() {
       colMap.get(slug).products.push(p);
     });
 
-    const neutralPalette = [
-      '#F5F5F4', // Neutral soft light grey
-      '#FAF1E8', // Warm subtle beige (matching Card 2 in reference image)
-      '#F6F6F5', // Soft cool grey
-      '#F8F4EE', // Warm light ivory
-      '#F4F5F6', // Subtle stone
-    ];
-
-    let idx = 0;
     return Array.from(colMap.values()).map((col) => {
       const pList = col.products;
       const minPrice = pList.reduce(
@@ -240,16 +223,12 @@ export function NewInAndCollections() {
         (Array.isArray(heroProduct?.images) && heroProduct.images[0]) ||
         '/subcategories/iphone.jpg';
 
-      const bg = neutralPalette[idx % neutralPalette.length];
-      idx++;
-
       return {
         name: col.name,
         slug: col.slug,
         count: designCount,
         minPrice,
         image: primaryImg,
-        bg,
         products: pList,
       };
     });
@@ -394,103 +373,14 @@ export function NewInAndCollections() {
           </div>
         </div>
 
-        {/* ─── TIER B: TRENDING COLLECTIONS (72px below Tier A) ─────────────── */}
-        {activeCollections.length > 0 && (
-          <div className="mt-16 md:mt-[72px]">
-            {/* Section Header */}
-            <div className="flex items-end justify-between gap-4 mb-6 sm:mb-8">
-              <div>
-                <h2 className="type-display type-section text-[26px] sm:text-[30px] font-semibold text-[#141414] tracking-[-0.025em] leading-tight">
-                  Trending collections
-                </h2>
-                <p className="text-[14px] sm:text-[15px] text-[#5A5A5A] mt-1">
-                  Shop a look across every model.
-                </p>
-              </div>
-
-              {/* Desktop Round Scroll Buttons */}
-              <div className="hidden md:flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleCollectionsScroll('left')}
-                  aria-label="Scroll trending collections left"
-                  className="w-10 h-10 rounded-full border border-[#E7E5E0] hover:border-[#141414] flex items-center justify-center text-[#141414] transition-colors cursor-pointer bg-white shadow-2xs hover:shadow-xs active:scale-95"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCollectionsScroll('right')}
-                  aria-label="Scroll trending collections right"
-                  className="w-10 h-10 rounded-full border border-[#E7E5E0] hover:border-[#141414] flex items-center justify-center text-[#141414] transition-colors cursor-pointer bg-white shadow-2xs hover:shadow-xs active:scale-95"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Collection Cards (Horizontal Scrollable Row) */}
-            <div
-              ref={collectionsScrollRef}
-              className="flex items-stretch gap-4 md:gap-6 overflow-x-auto scroll-smooth pb-4 pt-1.5 no-scrollbar"
-              style={{ scrollSnapType: 'x mandatory' }}
-            >
-              {activeCollections.map((col) => (
-                <div
-                  key={col.slug}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => handleCollectionClick(col)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handleCollectionClick(col);
-                    }
-                  }}
-                  data-reveal
-                  className="w-[280px] sm:w-[320px] md:w-[360px] flex-shrink-0 rounded-[16px] border border-[#E5E5E3] hover:border-[#141414] flex flex-col group overflow-hidden relative text-left transition-all duration-300 shadow-2xs hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#141414] focus:ring-offset-2"
-                  style={{ backgroundColor: col.bg, scrollSnapAlign: 'start' }}
-                  aria-label={`${col.name} collection, ${col.count} designs, starting from ${formatINR(col.minPrice)}. Click to shop now.`}
-                >
-                  {/* Upper Image Area: 65-70% height, edge-to-edge, object-cover */}
-                  <div className="w-full h-[260px] sm:h-[280px] md:h-[300px] overflow-hidden relative bg-black/5">
-                    <img
-                      src={col.image}
-                      alt={col.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-103"
-                      onError={(e) => {
-                        e.currentTarget.src = '/subcategories/iphone.jpg';
-                      }}
-                    />
-                  </div>
-
-                  {/* Compact Information Footer with subtle top divider */}
-                  <div className="p-4 sm:p-5 flex items-center justify-between gap-3 border-t border-black/[0.06] mt-auto">
-                    <div className="min-w-0 flex-1">
-                      <h3 className="type-display type-tile-md text-[17px] sm:text-[18px] md:text-[19px] font-bold text-[#141414] tracking-[-0.015em] leading-snug truncate">
-                        {col.name}
-                      </h3>
-                      <p className="text-[13px] sm:text-[14px] text-[#6B6B6B] mt-0.5 whitespace-nowrap">
-                        {col.count} {col.count === 1 ? 'design' : 'designs'} · From {formatINR(col.minPrice)}
-                      </p>
-                    </div>
-
-                    <div className="shrink-0 flex items-center gap-1 text-[13px] sm:text-[14px] font-medium text-[#141414]">
-                      <span className="underline underline-offset-4 decoration-1 group-hover:decoration-2 transition-all">
-                        Shop now
-                      </span>
-                      <span aria-hidden="true" className="inline-block transition-transform duration-200 group-hover:translate-x-1">
-                        →
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* ─── TIER B: TRENDING COLLECTIONS (full width) ─────────────────────── */}
+      {activeCollections.length > 0 && (
+        <div className="mt-16 md:mt-[72px]">
+          <OnRepeatCollections collections={activeCollections} onSelect={handleCollectionClick} />
+        </div>
+      )}
 
       {/* Modal: Ask for mobile model before showing cases */}
       <CollectionModelModal
