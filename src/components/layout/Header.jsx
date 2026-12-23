@@ -284,7 +284,7 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
   const isSamsungActive = location.pathname.startsWith('/cases/samsung') || (location.pathname === '/cases' && location.search.toLowerCase().includes('samsung'));
   const isAccessoriesActive = location.search.toLowerCase().includes('category=accessories') || location.pathname === '/accessories';
   const isCombosActive = location.pathname === '/combos' || location.search.toLowerCase().includes('category=combos');
-  const isCustomiseActive = location.pathname === '/customise';
+  const isCustomiseActive = location.pathname === '/customise' || location.pathname.startsWith('/customise/');
 
   const isHome = location.pathname === '/';
   const headerRevealStyle = useIntroReveal(0);
