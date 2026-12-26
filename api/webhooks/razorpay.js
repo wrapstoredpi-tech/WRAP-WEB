@@ -344,6 +344,12 @@ export function createWebhookHandler({
 
       return res.status(200).json({ status: 'ok', event: eventType });
     } catch (err) {
+      // Sold out after payment: the order is cancelled and refunded. Answer
+      // 200 so Razorpay stops retrying.
+      if (err?.code === 'OUT_OF_STOCK_REFUNDED') {
+        console.warn('[Webhook] Payment for a sold-out order, cancelled and refunded:', err.message);
+        return res.status(200).json({ status: 'cancelled_out_of_stock' });
+      }
       const status = err?.statusCode || 500;
       console.error('[Webhook] Error processing Razorpay webhook:', err);
       return res.status(status).json({ error: err.message || 'Webhook processing error.' });

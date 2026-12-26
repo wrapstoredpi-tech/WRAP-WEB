@@ -1,6 +1,12 @@
 import { serverSupabase } from './supabase.js';
 import { CUSTOM_CASE_PRODUCT_CODE, isValidCustomImagePath, customImageExists } from './customCase.js';
 import { loadActiveOffers, priceVerifiedItemsWithOffers } from './offers.js';
+import {
+  cancelAndRefundOutOfStockOrder,
+  isMissingFunctionError,
+  isOutOfStockFinalizeError,
+  outOfStockCustomerMessage,
+} from './stockHolds.js';
 
 export const INDIAN_STATES = [
   'Andaman and Nicobar Islands',
@@ -668,7 +674,7 @@ export function normalizeOnlinePaymentMethod(method) {
 
 export async function finalizePaidOrder(
   { orderId, razorpayOrderId, razorpayPaymentId, paymentMethod = 'Online' },
-  { db = serverSupabase } = {}
+  { db = serverSupabase, refundOrder } = {}
 ) {
   if (!razorpayPaymentId || !String(razorpayPaymentId).startsWith('pay_')) {
     throw makeHttpError(`Invalid Razorpay payment ID for finalization: ${razorpayPaymentId}`, 400, 'INVALID_PAYMENT_ID');
@@ -707,13 +713,41 @@ export async function finalizePaidOrder(
     throw makeHttpError('Mismatched or missing Razorpay Order ID on internal order.', 400, 'ORDER_ID_MISMATCH');
   }
 
-  // 2. Always delegate to authoritative transactional PostgreSQL RPC (uses FOR UPDATE locking)
-  const { data: rpcResult, error: rpcErr } = await db.rpc('finalize_online_order_payment', {
+  // 2. Always delegate to authoritative transactional PostgreSQL RPC (uses FOR UPDATE locking).
+  //    The _with_hold version also turns this order's checkout hold into the
+  //    real deduction in the same transaction; fall back if it isn't installed.
+  const finalizeArgs = {
     p_order_id: targetOrderId,
     p_razorpay_order_id: targetRzpOrderId,
     p_razorpay_payment_id: razorpayPaymentId,
     p_payment_method: normalizeOnlinePaymentMethod(paymentMethod),
-  });
+  };
+  let { data: rpcResult, error: rpcErr } = await db.rpc('finalize_online_order_payment_with_hold', finalizeArgs);
+  if (rpcErr && isMissingFunctionError(rpcErr)) {
+    ({ data: rpcResult, error: rpcErr } = await db.rpc('finalize_online_order_payment', finalizeArgs));
+  }
+
+  // 2b. The money is in but the stock is gone (another customer or the shop
+  //     counter got the last piece): cancel the order and refund in full.
+  const outOfStockReason = rpcErr
+    ? (isOutOfStockFinalizeError(rpcErr) ? rpcErr.message : null)
+    : (!rpcResult?.success && isOutOfStockFinalizeError(rpcResult?.error) ? rpcResult.error : null);
+  if (outOfStockReason) {
+    console.warn(`[Orders] Order ${order.order_number} sold out after payment ${razorpayPaymentId}: ${outOfStockReason}`);
+    const outcome = await cancelAndRefundOutOfStockOrder(
+      {
+        order,
+        razorpayOrderId: targetRzpOrderId,
+        razorpayPaymentId,
+        paymentMethod: normalizeOnlinePaymentMethod(paymentMethod),
+      },
+      { db, refundOrder }
+    );
+    if (outcome) {
+      throw makeHttpError(outOfStockCustomerMessage(outcome), 409, 'OUT_OF_STOCK_REFUNDED');
+    }
+    // Database part not installed yet: keep the old behaviour below.
+  }
 
   if (rpcErr) {
     const msg = String(rpcErr.message || '');

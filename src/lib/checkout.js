@@ -187,7 +187,9 @@ export async function verifyRazorpayPayment(paymentDetails) {
 
   const data = await response.json();
   if (!response.ok || !data.success) {
-    throw new Error(data.error || 'Payment verification failed on server.');
+    const err = new Error(data.error || 'Payment verification failed on server.');
+    if (data.code) err.code = data.code;
+    throw err;
   }
 
   // Hydrate local storage with the verified order so it immediately appears in My Orders

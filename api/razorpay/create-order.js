@@ -8,6 +8,7 @@ import {
 import { checkRateLimit } from '../_lib/rateLimit.js';
 import { serverSupabase } from '../_lib/supabase.js';
 import { validateCouponForCart } from '../_lib/coupons.js';
+import { holdOrderStock } from '../_lib/stockHolds.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PINCODE_REGEX = /^\d{6}$/;
@@ -46,6 +47,7 @@ export function createOrderHandler({
   createRzpOrder = createRazorpayOrder,
   getRzpKeys = getRazorpayKeys,
   rateLimiter = checkRateLimit,
+  holdStock = holdOrderStock,
 } = {}) {
   const inFlightOrders = new Map();
 
@@ -187,6 +189,17 @@ export function createOrderHandler({
             },
             { db }
           );
+
+          // 4b. Hold the stock while the customer pays, so two people can't
+          //     pay for the last piece. Tell the second one now, not after paying.
+          try {
+            await holdStock(dbOrder.id, { db });
+          } catch (holdErr) {
+            if (!reused) {
+              await db.from('online_orders').delete().eq('id', dbOrder.id);
+            }
+            throw holdErr;
+          }
 
           const amountInPaise = Math.round(finalGrandTotal * 100);
           let razorpayOrderId = dbOrder.razorpay_order_id || null;
