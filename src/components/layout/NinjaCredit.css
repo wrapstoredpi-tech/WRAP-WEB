@@ -1,0 +1,16 @@
+.nc-row { text-align: center; padding-top: 6px; }
+.nc { position: relative; display: inline-block; padding: 34px 6px 4px; }
+.nc-tx { margin: 0; white-space: nowrap; font-size: 13px; line-height: 1.25; font-weight: 500; color: #6b6b6b; }
+.nc-tx a { position: relative; z-index: 0; color: #141414; font-weight: 600; padding: 0 3px; text-decoration: none; }
+/* the gold slash from pixelint.in, wiped in by the script through --hl */
+.nc-tx a::before { content: ""; position: absolute; z-index: -1; inset: 1px -1px 0; background: #e8b04b; transform: rotate(-2deg) scaleX(var(--hl, 1)); transform-origin: left; }
+.nc-real { position: relative; z-index: 2; color: transparent; }
+.nc-real a { color: transparent; padding: 12px 3px; margin: -12px 0; }
+.nc-real a::before { display: none; }
+.nc-real a:focus-visible { outline: 2px solid #141414; outline-offset: -8px; border-radius: 3px; }
+.nc-v { position: absolute; left: 6px; top: 34px; pointer-events: none; will-change: transform; }
+.nc:has(.nc-real a:hover) .nc-v a::before { background: #f3c263; }
+.nc-play { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 3; }
+.nc-play .hit { pointer-events: all; cursor: pointer; }
+.nc-play .hit:focus { outline: none; }
+.nc-play .hit:focus-visible { stroke: #141414; stroke-width: 1.5; }
