@@ -2,8 +2,8 @@
 -- Checkout stock holds + automatic refund when stock runs out after payment
 -- ============================================================================
 --
--- NOT APPLIED TO LIVE YET. Apply only after the owner approves; then log it in
--- supabase/APPLIED_TO_LIVE.md. The API code works without it (no holds, and an
+-- APPLIED TO LIVE 26 Dec 2026 (owner approved), logged in
+-- supabase/APPLIED_TO_LIVE.md. The API code also works without it (no holds, and an
 -- out-of-stock payment stays PENDING as before).
 --
 -- Problem this fixes: two customers could pay for the last piece at the same
