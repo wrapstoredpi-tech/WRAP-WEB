@@ -411,7 +411,11 @@ export function CheckoutPage() {
           } catch (verifyErr) {
             console.error('Payment verification error:', verifyErr);
             const msg = verifyErr.message || '';
-            if (msg.toLowerCase().includes('pending') || msg.toLowerCase().includes('authorized')) {
+            if (verifyErr.code === 'OUT_OF_STOCK_REFUNDED') {
+              // Paid, but the last piece went to someone else: order cancelled and refunded.
+              setVerificationStatus('refunded');
+              setPaymentError(msg);
+            } else if (msg.toLowerCase().includes('pending') || msg.toLowerCase().includes('authorized')) {
               setVerificationStatus('pending');
             } else {
               setVerificationStatus('error');
@@ -918,6 +922,8 @@ export function CheckoutPage() {
                         <Check className="w-7 h-7 text-emerald-600" />
                       ) : verificationStatus === 'error' ? (
                         <AlertCircle className="w-7 h-7 text-red-600" />
+                      ) : verificationStatus === 'refunded' ? (
+                        <AlertCircle className="w-7 h-7 text-[#B0521F]" />
                       ) : (
                         <div className="relative flex items-center justify-center">
                           <Loader2 className="w-8 h-8 animate-spin text-[#141414]" />
@@ -934,26 +940,28 @@ export function CheckoutPage() {
                             ? 'Payment confirmation pending'
                             : verificationStatus === 'error'
                               ? 'Verification failed'
-                              : 'Verifying your payment'}
+                              : verificationStatus === 'refunded'
+                                ? 'Sold out, money refunded'
+                                : 'Verifying your payment'}
                       </h3>
                       <p className="text-[13px] text-[#6B6B6B] leading-relaxed">
                         {verificationStatus === 'success'
                           ? 'Your order has been confirmed. Redirecting to order details...'
                           : verificationStatus === 'pending'
                             ? 'Your bank is still confirming this transaction. Please keep this page open while we wait for confirmation.'
-                            : verificationStatus === 'error'
+                            : verificationStatus === 'error' || verificationStatus === 'refunded'
                               ? paymentError || 'We could not verify your payment. Please try again.'
                               : "We're securely confirming your transaction. Please don't refresh or close this page."}
                       </p>
                     </div>
 
-                    {verificationStatus === 'error' && (
+                    {(verificationStatus === 'error' || verificationStatus === 'refunded') && (
                       <button
                         type="button"
                         onClick={() => setVerificationStatus('idle')}
                         className="w-full py-2.5 px-4 rounded-[6px] bg-[#141414] hover:bg-[#2A2A2A] text-white text-[13px] font-semibold transition-colors cursor-pointer"
                       >
-                        Try again
+                        {verificationStatus === 'refunded' ? 'OK' : 'Try again'}
                       </button>
                     )}
 

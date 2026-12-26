@@ -229,6 +229,7 @@ export function createVerifyPaymentHandler({
       console.error('[API verify-payment] Error verifying payment:', err);
       return res.status(status).json({
         error: err.message || 'An error occurred during payment verification.',
+        ...(err?.code === 'OUT_OF_STOCK_REFUNDED' ? { code: err.code } : {}),
       });
     }
   };
