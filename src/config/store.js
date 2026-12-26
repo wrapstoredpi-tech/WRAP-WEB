@@ -13,6 +13,8 @@ export const store = {
   lat: 12.1253261,
   lng: 78.1566856,
   hours: '10:00 AM – 9:00 PM',
+  openHour: 10,    // same hours on a 24-hour clock, India time (home page open/closed line)
+  closeHour: 21,
 };
 
 // Aliases for backward compatibility across existing store components

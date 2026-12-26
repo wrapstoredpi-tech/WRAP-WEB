@@ -1,0 +1,37 @@
+/* About WrapStore: the shop photo runs to the left edge; its lights follow the opening hours. */
+.about-band { --pad: max(32px,calc((100vw - 1216px)/2)); display: grid; grid-template-columns: 58% 1fr; min-height: clamp(620px,46vw,780px); background: #141414; color: #fff }
+.about-pic { position: relative; overflow: hidden; background: #0b0d0f }
+.about-pic img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 24% 15% }
+/* the lights: wall by the sign first, then the whole room */
+.about-l1,.about-l2 { opacity: 0; transition: opacity .5s ease-out }
+.about-l1 { -webkit-mask: linear-gradient(90deg,#000 30%,#0000 48%); mask: linear-gradient(90deg,#000 30%,#0000 48%) }
+.about-band.lit .about-l1 { opacity: 1 }
+.about-band.lit .about-l2 { opacity: 1; transition-delay: .45s }
+.about-txt { display: flex; flex-direction: column; justify-content: center; padding: 56px var(--pad) 56px clamp(32px,4.6vw,72px) }
+.about-now { display: flex; align-items: center; gap: 10px; margin: 0 0 20px; font-size: 16px; font-weight: 600 }
+.about-now i { width: 10px; height: 10px; border-radius: 50%; background: #ffb43a }
+.about-band.open .about-now i { background: #25d366 }
+.about-band h2 { margin: 0; font: 400 clamp(52px,5.1vw,80px)/.92 'Bebas Neue', Inter,sans-serif; text-transform: uppercase; letter-spacing: .01em; text-wrap: balance }
+.about-txt>p { margin: 20px 0 0; max-width: 44ch; font-size: 17px; line-height: 1.55; color: #bdbdbd }
+.about-btns { display: flex; flex-wrap: wrap; gap: 12px; margin: 30px 0 34px }
+.about-btns a { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 26px; border-radius: 99px; border: 1px solid #ffffff59; color: #fff; font-size: 15px; font-weight: 600; white-space: nowrap }
+.about-btns a:hover { border-color: #fff }
+.about-btns a:first-child { background: #fff; border-color: #fff; color: #141414 }
+.about-btns a:first-child:hover { background: #efece6 }
+.about-call { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 52px; padding-top: 8px; border-top: 1px solid #ffffff2b; color: #fff; font-size: 15px; font-weight: 500 }
+.about-call:hover span:last-child { text-decoration: underline; text-underline-offset: 4px }
+.about-band a:focus-visible { outline: 2px solid #fff; outline-offset: 3px }
+@media (max-width: 1100px) { .about-pic img { object-position: 14% 15% } }
+@media (max-width: 860px) {
+  .about-band { display: block; min-height: 0 }
+  .about-pic { height: clamp(300px,84vw,480px) }
+  .about-pic img { object-position: 20% 0 }
+  .about-txt { padding: 26px 16px 28px }
+  .about-now { margin-bottom: 14px }
+  .about-band h2 { font-size: clamp(46px,13.4vw,68px) }
+  .about-txt>p { margin-top: 14px; font-size: 16px }
+  .about-btns { margin: 24px 0 24px; gap: 10px }
+  .about-btns a { flex: 1 1 0; padding: 0 12px }
+  .about-call { justify-content: flex-start; gap: 12px } /* keeps the number clear of the floating WhatsApp button */
+}
+@media (prefers-reduced-motion: reduce) { .about-l1,.about-l2 { transition: none!important } }
