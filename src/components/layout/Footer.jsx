@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronUp, MessageCircle } from 'lucide-react';
 import { Logo } from '../ui/Logo';
+import { NinjaCredit } from './NinjaCredit';
 import { store } from '../../config/store';
 import { useProductsContext } from '../../context/ProductsContext';
 import { hasLiveCasesForBrand } from '../../lib/models';
@@ -85,7 +86,7 @@ export function Footer() {
 
   return (
     <footer className="w-full bg-white border-t border-[#E7E5E0] text-[#141414] select-none">
-      <div className="w-full max-w-[1280px] mx-auto px-4 md:px-8 py-12 lg:py-16">
+      <div className="w-full max-w-[1280px] mx-auto px-4 md:px-8 pt-12 pb-10 lg:pt-16 lg:pb-12">
         
         {/* DESKTOP VIEW: Left brand column + 3 link columns */}
         <div className="hidden lg:grid lg:grid-cols-12 gap-10 pb-12">
@@ -450,18 +451,8 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Studio credit: smallest, quietest line on the page */}
-        <p className="mt-6 text-center text-[11px] tracking-[0.02em] text-[#8A8A8A]">
-          Built with precision from{' '}
-          <a
-            href="https://pixelint.in"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#5A5A5A] underline underline-offset-2 decoration-[#D4D1CA] hover:text-[#141414] hover:decoration-[#141414] transition-colors"
-          >
-            pixelint
-          </a>
-        </p>
+        {/* Studio credit: the Pixelint ninja cuts the line */}
+        <NinjaCredit />
 
       </div>
     </footer>
