@@ -4,8 +4,9 @@ import { loadActiveOffers, priceVerifiedItemsWithOffers } from './offers.js';
 import {
   cancelAndRefundOutOfStockOrder,
   isMissingFunctionError,
-  isOutOfStockFinalizeError,
-  outOfStockCustomerMessage,
+  unfulfillableReason,
+  refundCustomerMessage,
+  refundedErrorCode,
 } from './stockHolds.js';
 
 export const INDIAN_STATES = [
@@ -702,15 +703,68 @@ export async function finalizePaidOrder(
     throw makeHttpError('Order not found in database.', 404, 'ORDER_NOT_FOUND');
   }
 
-  if (['CANCELLED', 'RETURNED'].includes(String(order.order_status || '').toUpperCase())) {
-    throw makeHttpError('Cannot finalize a cancelled or returned order.', 409, 'ORDER_CANCELLED_OR_RETURNED');
-  }
-
   targetOrderId = order.id;
   targetRzpOrderId = targetRzpOrderId || order.razorpay_order_id;
 
   if (!targetRzpOrderId || !order.razorpay_order_id || order.razorpay_order_id !== targetRzpOrderId) {
     throw makeHttpError('Mismatched or missing Razorpay Order ID on internal order.', 400, 'ORDER_ID_MISMATCH');
+  }
+
+  // 1b. The order is already cancelled or returned.
+  const currentStatus = String(order.order_status || '').toUpperCase();
+  if (['CANCELLED', 'RETURNED'].includes(currentStatus)) {
+    const samePayment = Boolean(order.razorpay_payment_id) && order.razorpay_payment_id === razorpayPaymentId;
+    const unpaidCancel =
+      currentStatus === 'CANCELLED' &&
+      !order.razorpay_payment_id &&
+      ['PENDING', 'FAILED'].includes(String(order.payment_status || 'PENDING').toUpperCase());
+
+    // Second arrival of a payment we already cancelled (verify-payment and the
+    // webhook both come in): tell the customer where their refund stands.
+    // Never start a refund here; the shop may have settled it another way.
+    if (samePayment && currentStatus === 'CANCELLED') {
+      const refundStatus = String(order.refund_status || 'NONE').toUpperCase();
+      const kind = /sold out/i.test(order.cancelled_reason || '')
+        ? 'sold_out'
+        : /unavailable/i.test(order.cancelled_reason || '')
+          ? 'unavailable'
+          : 'cancelled';
+      throw makeHttpError(
+        refundCustomerMessage({
+          kind,
+          orderNumber: order.order_number,
+          amount: Number(order.grand_total || 0),
+          refundStarted: refundStatus === 'PENDING' || refundStatus === 'PROCESSED',
+        }),
+        409,
+        refundedErrorCode(kind)
+      );
+    }
+
+    // Cancelled before the money arrived (customer or shop cancelled the unpaid
+    // order while the payment was going through): record it and refund it.
+    if (unpaidCancel) {
+      console.warn(`[Orders] Payment ${razorpayPaymentId} arrived for cancelled order ${order.order_number}; refunding.`);
+      const outcome = await cancelAndRefundOutOfStockOrder(
+        {
+          order,
+          razorpayOrderId: targetRzpOrderId,
+          razorpayPaymentId,
+          paymentMethod: normalizeOnlinePaymentMethod(paymentMethod),
+          kind: 'cancelled',
+        },
+        { db, refundOrder }
+      );
+      if (outcome) {
+        throw makeHttpError(
+          refundCustomerMessage({ ...outcome, kind: 'cancelled' }),
+          409,
+          refundedErrorCode('cancelled')
+        );
+      }
+    }
+
+    throw makeHttpError('Cannot finalize a cancelled or returned order.', 409, 'ORDER_CANCELLED_OR_RETURNED');
   }
 
   // 2. Always delegate to authoritative transactional PostgreSQL RPC (uses FOR UPDATE locking).
@@ -727,24 +781,26 @@ export async function finalizePaidOrder(
     ({ data: rpcResult, error: rpcErr } = await db.rpc('finalize_online_order_payment', finalizeArgs));
   }
 
-  // 2b. The money is in but the stock is gone (another customer or the shop
-  //     counter got the last piece): cancel the order and refund in full.
-  const outOfStockReason = rpcErr
-    ? (isOutOfStockFinalizeError(rpcErr) ? rpcErr.message : null)
-    : (!rpcResult?.success && isOutOfStockFinalizeError(rpcResult?.error) ? rpcResult.error : null);
-  if (outOfStockReason) {
-    console.warn(`[Orders] Order ${order.order_number} sold out after payment ${razorpayPaymentId}: ${outOfStockReason}`);
+  // 2b. The money is in but the order can't be fulfilled: the stock is gone
+  //     (another customer or the shop counter got the last piece), or the
+  //     product was hidden, paused or removed while the customer paid.
+  //     Cancel the order and refund in full.
+  const finalizeMessage = rpcErr ? rpcErr.message : (!rpcResult?.success ? rpcResult?.error : null);
+  const failKind = finalizeMessage ? unfulfillableReason(finalizeMessage) : null;
+  if (failKind) {
+    console.warn(`[Orders] Order ${order.order_number} cannot be fulfilled (${failKind}) after payment ${razorpayPaymentId}: ${finalizeMessage}`);
     const outcome = await cancelAndRefundOutOfStockOrder(
       {
         order,
         razorpayOrderId: targetRzpOrderId,
         razorpayPaymentId,
         paymentMethod: normalizeOnlinePaymentMethod(paymentMethod),
+        kind: failKind,
       },
       { db, refundOrder }
     );
     if (outcome) {
-      throw makeHttpError(outOfStockCustomerMessage(outcome), 409, 'OUT_OF_STOCK_REFUNDED');
+      throw makeHttpError(refundCustomerMessage({ ...outcome, kind: failKind }), 409, refundedErrorCode(failKind));
     }
     // Database part not installed yet: keep the old behaviour below.
   }

@@ -6,11 +6,13 @@ import { trackOrder, ORDER_STATUS_STEPS } from '../lib/checkout';
 import { formatINR } from '../lib/currency';
 import { groupOrderItems, CompactComboComponentList } from '../components/cart/OrderItemsList';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 
 const OrderConfirmedScene = lazy(() => import('../components/order/OrderConfirmedScene'));
 
 export function TrackOrderPage() {
   const { state } = useLocation();
+  const { user } = useAuth();
 
   const [orderIdInput, setOrderIdInput] = useState(state?.orderId || '');
   const [phoneInput, setPhoneInput] = useState(state?.phone || '');
@@ -32,6 +34,11 @@ export function TrackOrderPage() {
 
     if (!targetId.trim()) {
       setErrorMessage('Please enter an order number (e.g. WS-ONL-000001).');
+      return;
+    }
+    // Guests prove the order is theirs with the mobile number used at checkout
+    if (!user && String(targetPhone || '').replace(/\D/g, '').length < 10) {
+      setErrorMessage('Please enter the 10-digit mobile number you used when ordering.');
       return;
     }
 
@@ -92,8 +99,9 @@ export function TrackOrderPage() {
     return null;
   })();
 
+  const isReturned = result?.status === 'Returned' || result?.order?.order_status === 'RETURNED';
   const isCancelledOrRefunded =
-    result?.status === 'Cancelled' || result?.order?.order_status === 'CANCELLED';
+    result?.status === 'Cancelled' || result?.order?.order_status === 'CANCELLED' || isReturned;
 
   return (
     <main className="flex-1 max-w-[800px] w-full mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-8">
@@ -127,13 +135,14 @@ export function TrackOrderPage() {
 
           <div>
             <label htmlFor="phone" className="block text-[14px] font-semibold text-[#141414] mb-1">
-              Mobile Number (Optional)
+              {user ? 'Mobile Number (Optional)' : 'Mobile Number *'}
             </label>
             <input
               id="phone"
               type="tel"
               inputMode="tel"
               placeholder="9876543210"
+              required={!user}
               value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value)}
               className="w-full bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] px-3.5 py-2.5 min-h-[44px] text-[14px] text-[#141414] focus:outline-none focus:border-[#141414]"
@@ -275,9 +284,9 @@ export function TrackOrderPage() {
             <div className="p-4 bg-red-50 border border-red-200 rounded-[6px] text-[14px] text-red-800 space-y-2">
               <div className="flex items-center gap-2 font-semibold">
                 <RotateCcw className="w-4 h-4 text-red-600" />
-                <span>This order was cancelled.</span>
+                <span>{isReturned ? 'This order was returned.' : 'This order was cancelled.'}</span>
               </div>
-              {result.order.cancelled_reason && (
+              {!isReturned && result.order.cancelled_reason && (
                 <p className="text-[13px] text-red-700">
                   Reason: <em>{result.order.cancelled_reason}</em>
                 </p>

@@ -3,6 +3,7 @@ import { verifyWebhookSignature, fetchRazorpayOrderPayments } from '../_lib/razo
 import { finalizePaidOrder, markOrderPaymentFailed } from '../_lib/orders.js';
 import { handleRazorpayRefundWebhook } from '../_lib/orderManagement.js';
 import { serverSupabase } from '../_lib/supabase.js';
+import { isRefundedErrorCode } from '../_lib/stockHolds.js';
 
 export const config = {
   api: {
@@ -344,11 +345,14 @@ export function createWebhookHandler({
 
       return res.status(200).json({ status: 'ok', event: eventType });
     } catch (err) {
-      // Sold out after payment: the order is cancelled and refunded. Answer
-      // 200 so Razorpay stops retrying.
-      if (err?.code === 'OUT_OF_STOCK_REFUNDED') {
-        console.warn('[Webhook] Payment for a sold-out order, cancelled and refunded:', err.message);
-        return res.status(200).json({ status: 'cancelled_out_of_stock' });
+      // Payment for an order we can't fulfil (sold out, product hidden, or
+      // already cancelled): the order is cancelled and refunded. Answer 200 so
+      // Razorpay stops retrying.
+      if (isRefundedErrorCode(err?.code)) {
+        console.warn('[Webhook] Payment for an order that cannot be fulfilled, cancelled and refunded:', err.message);
+        return res.status(200).json({
+          status: err.code === 'OUT_OF_STOCK_REFUNDED' ? 'cancelled_out_of_stock' : 'cancelled_refunded',
+        });
       }
       const status = err?.statusCode || 500;
       console.error('[Webhook] Error processing Razorpay webhook:', err);

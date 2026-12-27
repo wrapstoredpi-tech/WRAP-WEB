@@ -278,9 +278,10 @@ export function normaliseProduct(raw, imagesMap = {}, catMap = {}, subMap = {}) 
     raw_mrp: rawMrp,
     discount_percentage: raw.discount_percentage || 0,
     gst_percentage: raw.gst_percentage || 18,
-    // Stock — authoritative current_stock
-    available_stock: Math.max(0, Number(raw.current_stock ?? raw.available_stock ?? 0)),
+    // Stock: available = on hand minus pieces held for customers who are paying
+    available_stock: Math.max(0, Number(raw.available_stock ?? raw.current_stock ?? 0)),
     current_stock: Math.max(0, Number(raw.current_stock ?? raw.available_stock ?? 0)),
+    min_stock_level: Number.isFinite(Number(raw.min_stock_level)) ? Number(raw.min_stock_level) : 5,
     stock_status: raw.stock_status,      // 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK'
     // Images (real public_url values)
     image_url,                           // primary or placeholder
@@ -566,7 +567,10 @@ export function normaliseCombo(
           minCombos = 0;
           break;
         }
-        const compStock = Math.max(0, Number(prod.current_stock ?? prod.available_stock ?? 0));
+        const compStock = Math.max(
+          0,
+          Number(prod.available_stock ?? (Number(prod.current_stock ?? 0) - Number(prod.reserved_stock ?? 0)))
+        );
         minCombos = Math.min(minCombos, Math.floor(compStock / totalQtyPerCombo));
       } else {
         const fallbackItem = items.find((i) => i.product_id === compProdId);

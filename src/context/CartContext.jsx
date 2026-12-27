@@ -4,6 +4,7 @@ import { isRealColor, getValidColors } from '../lib/colors';
 import { getShippingFee } from '../config/policies';
 import OffersContext from './OffersContext';
 import { applyOffers } from '../../shared/offerEngine.js';
+import { myHeldQuantity } from '../lib/myStockHold';
 
 const CartContext = createContext(undefined);
 const LOCAL_STORAGE_KEY = 'wrapstore_cart_items_v4';
@@ -87,6 +88,7 @@ export function CartProvider({ children }) {
           selected_model: modelToSave,
           selected_color: null,
           added_price: product.selling_price,
+          added_name: product.name || null,
           custom_image_path: path,
           custom_thumb: product.custom_thumb || null,
         },
@@ -118,6 +120,8 @@ export function CartProvider({ children }) {
           selected_model: modelToSave,
           selected_color: colorToSave || updated[existingIndex].selected_color,
           added_price: updated[existingIndex].added_price ?? product.selling_price,
+          added_name: product.name || updated[existingIndex].added_name || null,
+          added_is_combo: Boolean(product.is_combo),
         };
         return updated;
       } else {
@@ -131,6 +135,8 @@ export function CartProvider({ children }) {
             selected_model: modelToSave,
             selected_color: colorToSave,
             added_price: product.selling_price,
+            added_name: product.name || null,
+            added_is_combo: Boolean(product.is_combo),
           },
         ];
       }
@@ -231,21 +237,26 @@ export function useHydratedCart(products = []) {
 
         // Check if combo/product was deleted or hidden in POS while in bag
         if (!product || product.is_active === false || product.online_visible === false) {
+          const wasCombo = Boolean(product?.is_combo ?? item.added_is_combo);
           return {
             id: item.id || item.productId,
             lineId: item.id || item.productId,
             productId: item.productId,
-            product: product || { id: item.productId, name: 'Combo', selling_price: item.added_price || 0 },
+            product: product || {
+              id: item.productId,
+              name: item.added_name || (wasCombo ? 'Combo' : 'An item in your bag'),
+              selling_price: item.added_price || 0,
+            },
             quantity: item.quantity,
             selected_model: resolvedModel,
             selected_color: resolvedColor,
             isUnavailable: true,
-            unavailableMessage: 'This combo is no longer available',
+            unavailableMessage: wasCombo ? 'This combo is no longer available' : 'This item is no longer available',
             stockWarning: true,
             isOutOfStock: true,
             exceedsStock: false,
             availableStock: 0,
-            is_combo: true,
+            is_combo: wasCombo,
             components: [],
           };
         }
@@ -264,7 +275,8 @@ export function useHydratedCart(products = []) {
           const components = rawComboItems.map((ci) => {
             const compProd = productMap[ci.product_id];
             const stock = compProd
-              ? Math.max(0, Number(compProd.current_stock ?? compProd.available_stock ?? 0))
+              ? Math.max(0, Number(compProd.available_stock ?? compProd.current_stock ?? 0)) +
+                myHeldQuantity(ci.product_id)
               : 0;
             const qtyPerCombo = Math.max(1, Number(ci.qty_per_combo ?? ci.unit_quantity ?? 1) || 1);
             if (ci.product_id) {
@@ -352,9 +364,11 @@ export function useHydratedCart(products = []) {
           };
         }
 
-        // Standard product line
-        const availableStock = product.available_stock ?? product.current_stock ?? 0;
-        const isOutOfStock = product.stock_status === 'OUT_OF_STOCK' || availableStock === 0;
+        // Standard product line. Pieces this customer's own unpaid checkout is
+        // holding count as theirs, not as sold out.
+        const ownHeld = myHeldQuantity(item.productId);
+        const availableStock = Math.max(0, Number(product.available_stock ?? product.current_stock ?? 0)) + ownHeld;
+        const isOutOfStock = (product.stock_status === 'OUT_OF_STOCK' && ownHeld === 0) || availableStock <= 0;
         const exceedsStock = item.quantity > availableStock;
         const stockWarning = isOutOfStock || exceedsStock;
 

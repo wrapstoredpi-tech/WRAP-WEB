@@ -5,6 +5,7 @@ import {
   cancelAndRefundOutOfStockOrder,
   isOutOfStockFinalizeError,
   outOfStockCustomerMessage,
+  unfulfillableReason,
 } from './stockHolds.js';
 import { finalizePaidOrder } from './orders.js';
 
@@ -241,4 +242,137 @@ test('finalize: stock gone and migration missing -> old 409 error, no refund att
   } finally {
     [console.warn, console.error] = quiet;
   }
+});
+
+test('unavailable detection: product hidden, paused or removed while paying', () => {
+  const cases = [
+    'Product "Clear Case" (abc) is inactive and cannot be fulfilled',
+    'Product "Clear Case" (abc) is not enabled for online fulfillment',
+    'Product "Clear Case" (abc) is not approved for online sale (approval_status=PENDING_APPROVAL)',
+    'Combo inventory deduction failed for combo 1: Product "Strap" is inactive or unapproved',
+    'Combo inventory deduction failed for combo 1: Product "Strap" is not visible for online sales',
+    'Product 123 ("Clear Case") not found in inventory',
+  ];
+  for (const m of cases) assert.equal(unfulfillableReason(m), 'unavailable', m);
+  assert.equal(unfulfillableReason('Insufficient sellable stock for "X"'), 'sold_out');
+  assert.equal(unfulfillableReason('Order not found in database'), null);
+  assert.equal(unfulfillableReason('Order is already marked PAID with a different Razorpay Payment ID'), null);
+});
+
+test('finalize: product hidden after payment -> cancelled, refunded, customer told', async () => {
+  const db = fakeDb(
+    {
+      finalize_online_order_payment_with_hold: {
+        data: null,
+        error: { code: 'P0001', message: 'Product "Clear Case" (p1) is not approved for online sale (approval_status=PENDING_APPROVAL)' },
+      },
+      cancel_paid_order_out_of_stock: (args) => ({
+        data: { success: true, order_number: 'WS-ONL-000123', refund_status: 'NONE', reason: args.p_reason },
+        error: null,
+      }),
+    },
+    [ORDER]
+  );
+  const origWarn = console.warn;
+  console.warn = () => {};
+  let refunded = 0;
+  try {
+    await assert.rejects(
+      finalizePaidOrder(
+        { orderId: 'o-1', razorpayOrderId: 'order_ABC', razorpayPaymentId: 'pay_X' },
+        { db, refundOrder: async () => { refunded += 1; return { refundId: 'rfnd_2' }; } }
+      ),
+      (err) => {
+        assert.equal(err.code, 'PAYMENT_REFUNDED');
+        assert.match(err.message, /stopped being available while you were paying/);
+        assert.match(err.message, /refunded ₹1,299 in full/);
+        return true;
+      }
+    );
+  } finally {
+    console.warn = origWarn;
+  }
+  assert.equal(refunded, 1);
+  const cancelCall = db.calls.find((c) => c.name === 'cancel_paid_order_out_of_stock');
+  assert.match(cancelCall.args.p_reason, /became unavailable/);
+});
+
+test('finalize: payment lands on an order cancelled before payment -> recorded and refunded', async () => {
+  const cancelled = { ...ORDER, order_status: 'CANCELLED', payment_status: 'PENDING', razorpay_payment_id: null };
+  const db = fakeDb(
+    { cancel_paid_order_out_of_stock: { data: { success: true, was_cancelled: true, order_number: 'WS-ONL-000123', refund_status: 'NONE' }, error: null } },
+    [cancelled]
+  );
+  const origWarn = console.warn;
+  console.warn = () => {};
+  let refunded = 0;
+  try {
+    await assert.rejects(
+      finalizePaidOrder(
+        { orderId: 'o-1', razorpayOrderId: 'order_ABC', razorpayPaymentId: 'pay_LATE' },
+        { db, refundOrder: async () => { refunded += 1; return { refundId: 'rfnd_3' }; } }
+      ),
+      (err) => {
+        assert.equal(err.code, 'PAYMENT_REFUNDED');
+        assert.match(err.message, /cancelled before your payment came through \(order WS-ONL-000123\)/);
+        assert.match(err.message, /refunded ₹1,299/);
+        return true;
+      }
+    );
+  } finally {
+    console.warn = origWarn;
+  }
+  assert.equal(refunded, 1);
+  assert.deepEqual(db.calls.map((c) => c.name), ['cancel_paid_order_out_of_stock']);
+  assert.match(db.calls[0].args.p_reason, /after the order was cancelled/);
+});
+
+test('finalize: second arrival after the refund started -> refund message, no new refund', async () => {
+  const done = {
+    ...ORDER,
+    order_status: 'CANCELLED',
+    payment_status: 'PAID',
+    razorpay_payment_id: 'pay_X',
+    refund_status: 'PENDING',
+    cancelled_reason: 'Sold out while the customer was paying. Refunded in full automatically.',
+  };
+  const db = fakeDb({}, [done]);
+  await assert.rejects(
+    finalizePaidOrder(
+      { orderId: 'o-1', razorpayOrderId: 'order_ABC', razorpayPaymentId: 'pay_X' },
+      { db, refundOrder: async () => assert.fail('must not refund twice') }
+    ),
+    (err) => {
+      assert.equal(err.code, 'OUT_OF_STOCK_REFUNDED');
+      assert.match(err.message, /sold out while you were paying/);
+      assert.match(err.message, /We have refunded/);
+      return true;
+    }
+  );
+  assert.equal(db.calls.length, 0);
+});
+
+test('finalize: shop cancelled a paid order, same payment arrives again -> no refund started', async () => {
+  const shopCancelled = {
+    ...ORDER, order_status: 'CANCELLED', payment_status: 'PAID', razorpay_payment_id: 'pay_X',
+    refund_status: 'NONE', cancelled_reason: 'Customer asked to cancel',
+  };
+  await assert.rejects(
+    finalizePaidOrder(
+      { orderId: 'o-1', razorpayOrderId: 'order_ABC', razorpayPaymentId: 'pay_X' },
+      { db: fakeDb({}, [shopCancelled]), refundOrder: async () => assert.fail('no refund') }
+    ),
+    (err) => err.code === 'PAYMENT_REFUNDED' && /within 24 hours/.test(err.message)
+  );
+});
+
+test('finalize: returned order with a different payment is still refused', async () => {
+  const returned = { ...ORDER, order_status: 'RETURNED', payment_status: 'PAID', razorpay_payment_id: 'pay_OLD' };
+  await assert.rejects(
+    finalizePaidOrder(
+      { orderId: 'o-1', razorpayOrderId: 'order_ABC', razorpayPaymentId: 'pay_NEW' },
+      { db: fakeDb({}, [returned]) }
+    ),
+    (err) => err.code === 'ORDER_CANCELLED_OR_RETURNED'
+  );
 });

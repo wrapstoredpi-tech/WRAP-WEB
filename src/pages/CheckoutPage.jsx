@@ -11,8 +11,10 @@ import {
   loadRazorpayScript,
   createRazorpayCheckoutOrder,
   verifyRazorpayPayment,
+  fetchConfirmedOrder,
 } from '../lib/checkout';
 import { formatINR } from '../lib/currency';
+import { rememberMyStockHold, forgetMyStockHold } from '../lib/myStockHold';
 import { policies, INDIAN_STATES, getShippingFee, getCourierPartner } from '../config/policies';
 import { setPageMeta } from '../lib/seo';
 import { ComboIncludedItems } from '../components/cart/ComboIncludedItems';
@@ -75,8 +77,13 @@ export function CheckoutPage() {
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState('idle'); // 'idle' | 'verifying' | 'pending' | 'success' | 'error'
+  const [verificationStatus, setVerificationStatus] = useState('idle'); // 'idle' | 'verifying' | 'pending' | 'pending-timeout' | 'success' | 'error' | 'refunded'
   const [paymentError, setPaymentError] = useState(null);
+  const [pendingOrderNumber, setPendingOrderNumber] = useState(null);
+  const pendingPollRef = useRef(null);
+  useEffect(() => () => {
+    if (pendingPollRef.current) clearTimeout(pendingPollRef.current);
+  }, []);
   const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const { user, customerProfile } = useAuth();
@@ -315,6 +322,7 @@ export function CheckoutPage() {
       if (!checkoutSession || !checkoutSession.razorpayOrderId) {
         throw new Error('Failed to initialize Razorpay checkout session.');
       }
+      rememberMyStockHold(checkoutSession);
 
       // 4. Configure Razorpay Standard Checkout modal
       const options = {
@@ -361,13 +369,14 @@ export function CheckoutPage() {
               orderNumber: checkoutSession.orderNumber,
             });
 
-            if (verifyRes.success) {
+            const goToConfirmation = (serverOrder) => {
               setVerificationStatus('success');
+              forgetMyStockHold();
               setTimeout(() => {
                 clearCart();
                 navigate('/order-confirmation', {
                   state: {
-                    order: verifyRes.order || {
+                    order: serverOrder || {
                       id: checkoutSession.orderId,
                       orderId: checkoutSession.orderNumber,
                       order_number: checkoutSession.orderNumber,
@@ -402,8 +411,49 @@ export function CheckoutPage() {
                   },
                 });
               }, 700);
-            } else if (verifyRes.pending) {
+            };
+
+            // Bank still confirming: keep checking the order until the
+            // capture webhook marks it paid (or cancels and refunds it).
+            const waitForCapture = () => {
               setVerificationStatus('pending');
+              setPendingOrderNumber(checkoutSession.orderNumber);
+              const startedAt = Date.now();
+              const poll = async () => {
+                try {
+                  const latest = await fetchConfirmedOrder({
+                    orderId: checkoutSession.orderId,
+                    phone: fields.phone.trim(),
+                  });
+                  const pay = String(latest?.payment_status || '').toUpperCase();
+                  const status = String(latest?.order_status || '').toUpperCase();
+                  if (status === 'CANCELLED' && (pay === 'PAID' || pay === 'REFUNDED')) {
+                    setVerificationStatus('refunded');
+                    setPaymentError(
+                      `Order ${checkoutSession.orderNumber} could not be completed, so your payment is being refunded in full. It usually reaches your account in 5 to 7 working days.`
+                    );
+                    return;
+                  }
+                  if (pay === 'PAID') {
+                    goToConfirmation({ ...latest, orderId: latest.order_number || checkoutSession.orderNumber });
+                    return;
+                  }
+                } catch (pollErr) {
+                  console.warn('Waiting for payment confirmation:', pollErr?.message);
+                }
+                if (Date.now() - startedAt > 3 * 60 * 1000) {
+                  setVerificationStatus('pending-timeout');
+                  return;
+                }
+                pendingPollRef.current = setTimeout(poll, 5000);
+              };
+              pendingPollRef.current = setTimeout(poll, 4000);
+            };
+
+            if (verifyRes.success) {
+              goToConfirmation(verifyRes.order);
+            } else if (verifyRes.pending) {
+              waitForCapture();
             } else {
               setVerificationStatus('error');
               setPaymentError(verifyRes.error || 'Payment verification failed on server. Please contact support.');
@@ -411,12 +461,13 @@ export function CheckoutPage() {
           } catch (verifyErr) {
             console.error('Payment verification error:', verifyErr);
             const msg = verifyErr.message || '';
-            if (verifyErr.code === 'OUT_OF_STOCK_REFUNDED') {
-              // Paid, but the last piece went to someone else: order cancelled and refunded.
+            if (verifyErr.code === 'OUT_OF_STOCK_REFUNDED' || verifyErr.code === 'PAYMENT_REFUNDED') {
+              // Paid, but the order can't be fulfilled (sold out, item no longer
+              // available, or already cancelled): cancelled and refunded.
               setVerificationStatus('refunded');
               setPaymentError(msg);
             } else if (msg.toLowerCase().includes('pending') || msg.toLowerCase().includes('authorized')) {
-              setVerificationStatus('pending');
+              waitForCapture();
             } else {
               setVerificationStatus('error');
               setPaymentError(
@@ -922,7 +973,7 @@ export function CheckoutPage() {
                         <Check className="w-7 h-7 text-emerald-600" />
                       ) : verificationStatus === 'error' ? (
                         <AlertCircle className="w-7 h-7 text-red-600" />
-                      ) : verificationStatus === 'refunded' ? (
+                      ) : verificationStatus === 'refunded' || verificationStatus === 'pending-timeout' ? (
                         <AlertCircle className="w-7 h-7 text-[#B0521F]" />
                       ) : (
                         <div className="relative flex items-center justify-center">
@@ -938,10 +989,12 @@ export function CheckoutPage() {
                           ? 'Payment confirmed'
                           : verificationStatus === 'pending'
                             ? 'Payment confirmation pending'
+                            : verificationStatus === 'pending-timeout'
+                              ? 'Still waiting for your bank'
                             : verificationStatus === 'error'
                               ? 'Verification failed'
                               : verificationStatus === 'refunded'
-                                ? 'Sold out, money refunded'
+                                ? 'Order cancelled, money refunded'
                                 : 'Verifying your payment'}
                       </h3>
                       <p className="text-[13px] text-[#6B6B6B] leading-relaxed">
@@ -949,11 +1002,23 @@ export function CheckoutPage() {
                           ? 'Your order has been confirmed. Redirecting to order details...'
                           : verificationStatus === 'pending'
                             ? 'Your bank is still confirming this transaction. Please keep this page open while we wait for confirmation.'
+                            : verificationStatus === 'pending-timeout'
+                              ? `Please don't pay again. If money was taken for order ${pendingOrderNumber || ''}, we will confirm the order as soon as your bank does, or refund it in full. You can check it any time on Track order.`
                             : verificationStatus === 'error' || verificationStatus === 'refunded'
                               ? paymentError || 'We could not verify your payment. Please try again.'
                               : "We're securely confirming your transaction. Please don't refresh or close this page."}
                       </p>
                     </div>
+
+                    {verificationStatus === 'pending-timeout' && (
+                      <button
+                        type="button"
+                        onClick={() => navigate('/track-order')}
+                        className="w-full py-2.5 px-4 rounded-[6px] bg-[#141414] hover:bg-[#2A2A2A] text-white text-[13px] font-semibold transition-colors cursor-pointer"
+                      >
+                        Go to Track order
+                      </button>
+                    )}
 
                     {(verificationStatus === 'error' || verificationStatus === 'refunded') && (
                       <button

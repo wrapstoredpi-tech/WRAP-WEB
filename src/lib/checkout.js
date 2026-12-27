@@ -186,6 +186,10 @@ export async function verifyRazorpayPayment(paymentDetails) {
   });
 
   const data = await response.json();
+  // Authorised but not captured yet: not a failure, the caller waits for it.
+  if (response.ok && data.pending) {
+    return data;
+  }
   if (!response.ok || !data.success) {
     const err = new Error(data.error || 'Payment verification failed on server.');
     if (data.code) err.code = data.code;

@@ -14,6 +14,13 @@ import {
 import { formatINR } from '../../lib/currency';
 import { getValidColors, resolveColorStyle } from '../../lib/colors';
 
+
+// Low stock uses each product's own "Alert At" level (min_stock_level), 5 when unset.
+const lowStockLimit = (p) => {
+  const n = Number(p?.min_stock_level);
+  return Number.isFinite(n) && n >= 0 ? n : 5;
+};
+
 export function AdminProductsTab({ products = [] }) {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -42,7 +49,7 @@ export function AdminProductsTab({ products = [] }) {
     products.forEach((p) => {
       const stock = Number(p.available_stock ?? p.current_stock ?? 0);
       const isOut = stock <= 0 || p.stock_status === 'OUT_OF_STOCK';
-      const isLow = stock > 0 && stock <= 5;
+      const isLow = stock > 0 && stock <= lowStockLimit(p);
 
       if (isOut) {
         outOfStock++;
@@ -74,12 +81,12 @@ export function AdminProductsTab({ products = [] }) {
     if (stockFilter === 'IN_STOCK') {
       list = list.filter((p) => {
         const stock = Number(p.available_stock ?? p.current_stock ?? 0);
-        return stock > 5 && p.stock_status !== 'OUT_OF_STOCK';
+        return stock > lowStockLimit(p) && p.stock_status !== 'OUT_OF_STOCK';
       });
     } else if (stockFilter === 'LOW_STOCK') {
       list = list.filter((p) => {
         const stock = Number(p.available_stock ?? p.current_stock ?? 0);
-        return stock > 0 && stock <= 5;
+        return stock > 0 && stock <= lowStockLimit(p);
       });
     } else if (stockFilter === 'OUT_OF_STOCK') {
       list = list.filter((p) => {
@@ -161,7 +168,7 @@ export function AdminProductsTab({ products = [] }) {
         <div className="bg-white rounded-[6px] border border-[#E5E5E3] p-4">
           <div className="flex items-center justify-between">
             <span className="text-[12px] font-semibold text-amber-700 uppercase tracking-wider">
-              Low Stock (≤5)
+              Low Stock
             </span>
             <AlertTriangle className="w-4 h-4 text-amber-600" />
           </div>
@@ -229,7 +236,7 @@ export function AdminProductsTab({ products = [] }) {
             >
               <option value="ALL">All Stock Levels</option>
               <option value="IN_STOCK">In Stock (&gt;5)</option>
-              <option value="LOW_STOCK">Low Stock (≤5)</option>
+              <option value="LOW_STOCK">Low Stock</option>
               <option value="OUT_OF_STOCK">Out of Stock (0)</option>
             </select>
           </div>
@@ -287,7 +294,7 @@ export function AdminProductsTab({ products = [] }) {
                 {filteredProducts.map((p) => {
                   const stock = Number(p.available_stock ?? p.current_stock ?? 0);
                   const isOut = stock <= 0 || p.stock_status === 'OUT_OF_STOCK';
-                  const isLow = stock > 0 && stock <= 5;
+                  const isLow = stock > 0 && stock <= lowStockLimit(p);
                   const validColors = getValidColors(p);
                   const imageUrl =
                     (p.images && p.images[0]?.public_url) ||

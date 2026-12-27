@@ -8,7 +8,7 @@ import {
 import { checkRateLimit } from '../_lib/rateLimit.js';
 import { serverSupabase } from '../_lib/supabase.js';
 import { validateCouponForCart } from '../_lib/coupons.js';
-import { holdOrderStock } from '../_lib/stockHolds.js';
+import { holdOrderStock, heldItemsFromCart } from '../_lib/stockHolds.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PINCODE_REGEX = /^\d{6}$/;
@@ -192,8 +192,9 @@ export function createOrderHandler({
 
           // 4b. Hold the stock while the customer pays, so two people can't
           //     pay for the last piece. Tell the second one now, not after paying.
+          let holdResult = null;
           try {
-            await holdStock(dbOrder.id, { db });
+            holdResult = await holdStock(dbOrder.id, { db });
           } catch (holdErr) {
             if (!reused) {
               await db.from('online_orders').delete().eq('id', dbOrder.id);
@@ -261,6 +262,9 @@ export function createOrderHandler({
             couponDiscount: appliedCoupon?.discountAmount || 0,
             shippingFee: appliedCoupon ? appliedCoupon.shippingFee : validatedCart.shippingFee,
             total: finalGrandTotal,
+            // What this checkout holds, so the customer's own bag doesn't show it as sold out
+            holdExpiresAt: holdResult?.held ? holdResult.expiresAt || null : null,
+            heldItems: holdResult?.held ? heldItemsFromCart(validatedCart.verifiedItems) : [],
             contact: {
               name: cleanName,
               email: cleanEmail || '',

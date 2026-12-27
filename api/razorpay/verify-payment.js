@@ -1,6 +1,7 @@
 import { verifyPaymentSignature, fetchRazorpayPayment } from '../_lib/razorpay.js';
 import { finalizePaidOrder, markOrderPaymentFailed } from '../_lib/orders.js';
 import { serverSupabase } from '../_lib/supabase.js';
+import { isRefundedErrorCode } from '../_lib/stockHolds.js';
 
 export function createVerifyPaymentHandler({
   db = serverSupabase,
@@ -54,11 +55,8 @@ export function createVerifyPaymentHandler({
         });
       }
 
-      if (['CANCELLED', 'RETURNED'].includes(String(dbOrder.order_status || '').toUpperCase())) {
-        return res.status(409).json({
-          error: 'Cannot verify payment for a cancelled or returned order.',
-        });
-      }
+      // A cancelled order is not refused here: once the payment is verified,
+      // finalizeOrder refunds it (or reports the refund already under way).
 
       // 2. Cross-check stored Razorpay order ID against caller (must exist and strictly match)
       if (!dbOrder.razorpay_order_id || dbOrder.razorpay_order_id !== razorpay_order_id) {
@@ -229,7 +227,7 @@ export function createVerifyPaymentHandler({
       console.error('[API verify-payment] Error verifying payment:', err);
       return res.status(status).json({
         error: err.message || 'An error occurred during payment verification.',
-        ...(err?.code === 'OUT_OF_STOCK_REFUNDED' ? { code: err.code } : {}),
+        ...(isRefundedErrorCode(err?.code) ? { code: err.code } : {}),
       });
     }
   };
