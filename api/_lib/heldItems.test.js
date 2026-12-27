@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { heldItemsFromCart } from './create-order.js';
+import { heldItemsFromCart } from './stockHolds.js';
 
 test('heldItemsFromCart counts standalone lines and combo components per product', () => {
   const held = heldItemsFromCart([

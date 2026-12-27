@@ -220,3 +220,21 @@ export async function cancelAndRefundOutOfStockOrder(
     };
   }
 }
+
+/** Units per product an order holds: standalone lines plus each combo's components. */
+export function heldItemsFromCart(verifiedItems = []) {
+  const byProduct = new Map();
+  for (const it of verifiedItems) {
+    const qty = Number(it?.quantity) || 0;
+    if (qty <= 0) continue;
+    if (it.is_combo) {
+      for (const c of it.combo_components || []) {
+        const per = Math.max(1, Number(c?.qty_per_combo ?? c?.quantity ?? 1) || 1);
+        if (c?.product_id) byProduct.set(c.product_id, (byProduct.get(c.product_id) || 0) + per * qty);
+      }
+    } else if (it.product_id) {
+      byProduct.set(it.product_id, (byProduct.get(it.product_id) || 0) + qty);
+    }
+  }
+  return [...byProduct.entries()].map(([productId, quantity]) => ({ productId, quantity }));
+}

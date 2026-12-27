@@ -8,7 +8,7 @@ import {
 import { checkRateLimit } from '../_lib/rateLimit.js';
 import { serverSupabase } from '../_lib/supabase.js';
 import { validateCouponForCart } from '../_lib/coupons.js';
-import { holdOrderStock } from '../_lib/stockHolds.js';
+import { holdOrderStock, heldItemsFromCart } from '../_lib/stockHolds.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PINCODE_REGEX = /^\d{6}$/;
@@ -40,24 +40,6 @@ function buildCreateOrderFingerprint({
     address: shippingAddress,
     items: canonicalItems,
   });
-}
-
-/** Units per product an order holds: standalone lines plus each combo's components. */
-export function heldItemsFromCart(verifiedItems = []) {
-  const byProduct = new Map();
-  for (const it of verifiedItems) {
-    const qty = Number(it?.quantity) || 0;
-    if (qty <= 0) continue;
-    if (it.is_combo) {
-      for (const c of it.combo_components || []) {
-        const per = Math.max(1, Number(c?.qty_per_combo ?? c?.quantity ?? 1) || 1);
-        if (c?.product_id) byProduct.set(c.product_id, (byProduct.get(c.product_id) || 0) + per * qty);
-      }
-    } else if (it.product_id) {
-      byProduct.set(it.product_id, (byProduct.get(it.product_id) || 0) + qty);
-    }
-  }
-  return [...byProduct.entries()].map(([productId, quantity]) => ({ productId, quantity }));
 }
 
 export function createOrderHandler({
