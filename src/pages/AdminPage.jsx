@@ -387,6 +387,11 @@ export function AdminPage() {
         onLogout={handleLogout}
         adminEmail={adminUser.email}
         adminUser={adminUser}
+        onOpenNewOrders={(opened) => {
+          // One new order opens straight away; several show the list, newest first
+          setSelectedOrder((opened.length === 1 && orders.find((o) => o.id === opened[0].id)) || null);
+          setActiveTab('orders');
+        }}
       />
 
       {/* Main Workspace Area */}
