@@ -2,8 +2,7 @@
 -- Refund every payment the shop cannot fulfil, and close old unpaid orders
 -- ============================================================================
 --
--- NOT YET APPLIED TO LIVE. The API code works without it: a payment on an
--- already-cancelled order is then refused as before (no refund).
+-- APPLIED TO LIVE 27 Dec 2026 (see supabase/APPLIED_TO_LIVE.md).
 --
 -- 1. cancel_paid_order_out_of_stock() also accepts an order the customer (or
 --    the shop) cancelled before the payment arrived. It records the payment on
