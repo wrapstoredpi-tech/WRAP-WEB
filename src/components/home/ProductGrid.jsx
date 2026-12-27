@@ -6,6 +6,7 @@ import { CATEGORY_PILLS } from './FeaturedProductsSection';
 export function ProductGrid({
   products = [],
   title = 'All Products',
+  searchQuery = '',
   breadcrumb,
   isLoading = false,
   sortBy = 'newest',
@@ -237,15 +238,21 @@ export function ProductGrid({
         </div>
       ) : (
         <div className="py-16 text-center bg-white rounded-[6px] border border-[#E5E5E3] p-8 space-y-3">
-          <p className="text-[16px] font-semibold text-[#141414]">No products match the selected filters.</p>
-          <p className="text-[14px] text-[#6B6B6B]">Try adjusting your device model or clearing some filters.</p>
+          <p className="text-[16px] font-semibold text-[#141414]">
+            {searchQuery && activeTags.length === 0 ? `Nothing found for "${searchQuery}"` : 'No products match the selected filters.'}
+          </p>
+          <p className="text-[14px] text-[#6B6B6B]">
+            {searchQuery && activeTags.length === 0
+              ? 'Try fewer words, such as your phone model or a colour.'
+              : 'Try adjusting your device model or clearing some filters.'}
+          </p>
           <div className="pt-2">
             <button
               type="button"
               onClick={onResetFilters}
               className="min-h-[44px] px-5 py-2 bg-[#141414] text-white text-[14px] font-semibold rounded-[6px]"
             >
-              Reset Filters
+              {searchQuery && activeTags.length === 0 ? 'See all products' : 'Reset Filters'}
             </button>
           </div>
         </div>

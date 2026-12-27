@@ -19,6 +19,7 @@ import { watchPinnedDealId } from '../lib/storefrontDeal';
 import { DealOfTheDaySection } from '../components/home/DealOfTheDaySection';
 import { CustomiseBanner } from '../components/home/CustomiseBanner';
 import { setPageMeta } from '../lib/seo';
+import { searchProducts } from '../../shared/search';
 import { isComboEligible } from '../lib/models';
 import { ChevronRight } from 'lucide-react';
 
@@ -192,21 +193,7 @@ export function HomePage() {
     let result = [...liveProducts];
 
     // Search query
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter(
-        (p) =>
-          (p.name || '').toLowerCase().includes(q) ||
-          (p.category || '').toLowerCase().includes(q) ||
-          (Array.isArray(p.categories) && p.categories.some((c) => c.toLowerCase().includes(q))) ||
-          (p.subcategory || '').toLowerCase().includes(q) ||
-          (Array.isArray(p.subcategories) && p.subcategories.some((s) => s.toLowerCase().includes(q))) ||
-          (p.mobile_brand || '').toLowerCase().includes(q) ||
-          (Array.isArray(p.brands) && p.brands.some((b) => b.toLowerCase().includes(q))) ||
-          (p.compatible_models || []).some((m) => m.toLowerCase().includes(q)) ||
-          (p.is_combo && 'combo'.includes(q))
-      );
-    }
+    if (searchQuery) result = searchProducts(result, searchQuery);
 
     // Category filter (combos appear in all constituent categories)
     if (filters.category && filters.category !== 'All' && filters.category !== 'All Categories') {
@@ -470,6 +457,7 @@ export function HomePage() {
           <ProductGrid
             products={filteredProducts}
             title={listingTitle}
+            searchQuery={searchQuery || ''}
             breadcrumb={
               <div className="flex items-center gap-1.5 pb-2">
                 <Link to="/" className="hover:text-[#141414] transition-colors">
