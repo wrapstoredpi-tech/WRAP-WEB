@@ -285,7 +285,10 @@ export function AdminOrdersTab({
     setActionSuccess('');
     try {
       const res = await onInitiateRefund(selectedOrder.id || selectedOrder.orderId, {
-        reason: selectedOrder.cancelled_reason || 'Customer refund for cancelled order',
+        reason:
+          selectedCurrStatus === 'RETURNED'
+            ? 'Customer refund for returned order'
+            : selectedOrder.cancelled_reason || 'Customer refund for cancelled order',
       });
       setActionSuccess(
         `Razorpay refund ${res.refundId} recorded with status ${res.refundStatus} (${formatINR(res.refundAmount)}).`
@@ -909,12 +912,18 @@ export function AdminOrdersTab({
                   </p>
                 )}
 
-                {selectedCurrStatus === 'CANCELLED' && (
+                {['CANCELLED', 'RETURNED'].includes(selectedCurrStatus) && (
                   <div className="space-y-2 text-[12px]">
-                    <p className="text-red-700 font-medium">
-                      Order cancelled
-                      {selectedOrder.cancelled_reason ? `: "${selectedOrder.cancelled_reason}"` : '.'}
-                    </p>
+                    {selectedCurrStatus === 'RETURNED' ? (
+                      <p className="text-red-700 font-medium">
+                        Order returned. Stock for returned items is added back when the order is marked Returned.
+                      </p>
+                    ) : (
+                      <p className="text-red-700 font-medium">
+                        Order cancelled
+                        {selectedOrder.cancelled_reason ? `: "${selectedOrder.cancelled_reason}"` : '.'}
+                      </p>
+                    )}
                     {canRefundSelected && (
                       <button
                         type="button"

@@ -35,6 +35,42 @@ export function isOutOfStockFinalizeError(errOrMessage) {
   return msg.includes('insufficient') && msg.includes('stock');
 }
 
+// Finalize messages for a product the shop hid, paused or removed while the
+// customer was paying (finalize_online_order_payment and sell_combo wording).
+const UNAVAILABLE_PATTERNS = [
+  /is inactive and cannot be fulfilled/,
+  /is not enabled for online fulfillment/,
+  /is not approved for online sale/,
+  /is inactive or unapproved/,
+  /is not visible for online sales/,
+  /not found in inventory/,
+  /product not found:/,
+];
+
+/**
+ * Why finalize could not fulfil a paid order, or null when it is some other
+ * error. 'sold_out': the stock is gone. 'unavailable': the product was hidden,
+ * paused or removed while the customer was paying.
+ */
+export function unfulfillableReason(errOrMessage) {
+  if (isOutOfStockFinalizeError(errOrMessage)) return 'sold_out';
+  const msg = String(errOrMessage?.message ?? errOrMessage ?? '').toLowerCase();
+  if (UNAVAILABLE_PATTERNS.some((re) => re.test(msg))) return 'unavailable';
+  return null;
+}
+
+const CANCEL_REASONS = {
+  sold_out: 'Sold out while the customer was paying. Refunded in full automatically.',
+  unavailable: 'An item became unavailable while the customer was paying. Refunded in full automatically.',
+  cancelled: 'Payment arrived after the order was cancelled. Refunded in full automatically.',
+};
+
+const CUSTOMER_LEADS = {
+  sold_out: 'Sorry, an item in your order sold out while you were paying.',
+  unavailable: 'Sorry, an item in your order stopped being available while you were paying.',
+  cancelled: 'This order was cancelled before your payment came through.',
+};
+
 function formatInr(amount) {
   const n = Number(amount) || 0;
   return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -49,12 +85,31 @@ export function holdUnavailableMessage(result = {}) {
   return `Sorry, someone else is paying for the last ${name} right now. If their payment doesn't go through it frees up within ${HOLD_MINUTES} minutes.`;
 }
 
-export function outOfStockCustomerMessage({ orderNumber, amount, refundStarted }) {
-  const ref = orderNumber ? ` Order ${orderNumber} has been cancelled.` : '';
+export function refundCustomerMessage({ kind = 'sold_out', orderNumber, amount, refundStarted }) {
+  const lead = CUSTOMER_LEADS[kind] || CUSTOMER_LEADS.sold_out;
+  const ref = orderNumber
+    ? kind === 'cancelled'
+      ? ` (order ${orderNumber})`
+      : ` Order ${orderNumber} has been cancelled.`
+    : '';
+  const sentence = kind === 'cancelled' ? `${lead.replace(/\.$/, '')}${ref}.` : `${lead}${ref}`;
   if (refundStarted) {
-    return `Sorry, an item in your order sold out while you were paying.${ref} We have refunded ${formatInr(amount)} in full; it usually reaches your account in 5 to 7 working days.`;
+    return `${sentence} We have refunded ${formatInr(amount)} in full; it usually reaches your account in 5 to 7 working days.`;
   }
-  return `Sorry, an item in your order sold out while you were paying.${ref} Your ${formatInr(amount)} will be refunded in full by our team within 24 hours.`;
+  return `${sentence} Your ${formatInr(amount)} will be refunded in full by our team within 24 hours.`;
+}
+
+export function outOfStockCustomerMessage(args) {
+  return refundCustomerMessage({ ...args, kind: 'sold_out' });
+}
+
+/** Error code the checkout page and webhook look for: the payment is being refunded. */
+export function refundedErrorCode(kind) {
+  return kind === 'sold_out' ? 'OUT_OF_STOCK_REFUNDED' : 'PAYMENT_REFUNDED';
+}
+
+export function isRefundedErrorCode(code) {
+  return code === 'OUT_OF_STOCK_REFUNDED' || code === 'PAYMENT_REFUNDED';
 }
 
 /**
@@ -99,7 +154,7 @@ export async function holdOrderStock(orderId, { db = serverSupabase, minutes = H
  * { orderNumber, amount, refundStarted, refundId, alreadyCancelled }.
  */
 export async function cancelAndRefundOutOfStockOrder(
-  { order, razorpayOrderId, razorpayPaymentId, paymentMethod = 'Online', reason = null },
+  { order, razorpayOrderId, razorpayPaymentId, paymentMethod = 'Online', reason = null, kind = 'sold_out' },
   { db = serverSupabase, refundOrder = initiateOrderRefund } = {}
 ) {
   const { data, error } = await db.rpc('cancel_paid_order_out_of_stock', {
@@ -107,7 +162,7 @@ export async function cancelAndRefundOutOfStockOrder(
     p_razorpay_order_id: razorpayOrderId,
     p_razorpay_payment_id: razorpayPaymentId,
     p_payment_method: paymentMethod,
-    p_reason: reason,
+    p_reason: reason || CANCEL_REASONS[kind] || null,
   });
 
   if (error) {
@@ -134,7 +189,7 @@ export async function cancelAndRefundOutOfStockOrder(
     const refund = await refundOrder(
       {
         orderId: order.id,
-        reason: 'Sold out while the customer was paying (automatic refund)',
+        reason: CANCEL_REASONS[kind] || CANCEL_REASONS.sold_out,
         actor: null,
       },
       { db }
@@ -152,7 +207,7 @@ export async function cancelAndRefundOutOfStockOrder(
       return { orderNumber, amount, refundStarted: true, refundId: null, alreadyCancelled: true };
     }
     console.error(
-      `[StockHold] CRITICAL: order ${orderNumber} sold out after payment ${razorpayPaymentId} and the automatic refund failed. Refund it from the admin Orders page.`,
+      `[StockHold] CRITICAL: order ${orderNumber} (${kind}) could not be fulfilled after payment ${razorpayPaymentId} and the automatic refund failed. Refund it from the admin Orders page.`,
       refundErr
     );
     return {

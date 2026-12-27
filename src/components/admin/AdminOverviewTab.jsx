@@ -27,8 +27,13 @@ export function AdminOverviewTab({
     (p) => (p.available_stock ?? p.current_stock ?? 0) > 0 && p.stock_status !== 'OUT_OF_STOCK'
   ).length;
 
+  // Low stock = at or below each product's own "Alert At" level (min_stock_level, 5 when unset)
   const lowStockCount = products.filter(
-    (p) => (p.available_stock ?? p.current_stock ?? 0) > 0 && (p.available_stock ?? p.current_stock ?? 0) <= 5
+    (p) => {
+      const stock = Number(p.available_stock ?? p.current_stock ?? 0);
+      const limit = Number.isFinite(Number(p.min_stock_level)) ? Number(p.min_stock_level) : 5;
+      return stock > 0 && stock <= limit;
+    }
   ).length;
 
   const outOfStockCount = products.filter(

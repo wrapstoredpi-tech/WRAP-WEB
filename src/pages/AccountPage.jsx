@@ -552,9 +552,13 @@ export function AccountPage() {
                               <div className="p-4 bg-red-50 border border-red-200 rounded-[6px] text-[14px] text-red-800 space-y-2">
                                 <div className="flex items-center gap-2 font-semibold">
                                   <RotateCcw className="w-4 h-4 text-red-600" />
-                                  <span>This order was cancelled.</span>
+                                  <span>
+                                    {String(ord.order_status || '').toUpperCase() === 'RETURNED'
+                                      ? 'This order was returned.'
+                                      : 'This order was cancelled.'}
+                                  </span>
                                 </div>
-                                {ord.cancelled_reason && (
+                                {String(ord.order_status || '').toUpperCase() !== 'RETURNED' && ord.cancelled_reason && (
                                   <p className="text-[13px] text-red-700">
                                     Reason: <em>{ord.cancelled_reason}</em>
                                   </p>

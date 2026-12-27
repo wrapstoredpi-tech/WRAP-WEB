@@ -42,6 +42,24 @@ function buildCreateOrderFingerprint({
   });
 }
 
+/** Units per product an order holds: standalone lines plus each combo's components. */
+export function heldItemsFromCart(verifiedItems = []) {
+  const byProduct = new Map();
+  for (const it of verifiedItems) {
+    const qty = Number(it?.quantity) || 0;
+    if (qty <= 0) continue;
+    if (it.is_combo) {
+      for (const c of it.combo_components || []) {
+        const per = Math.max(1, Number(c?.qty_per_combo ?? c?.quantity ?? 1) || 1);
+        if (c?.product_id) byProduct.set(c.product_id, (byProduct.get(c.product_id) || 0) + per * qty);
+      }
+    } else if (it.product_id) {
+      byProduct.set(it.product_id, (byProduct.get(it.product_id) || 0) + qty);
+    }
+  }
+  return [...byProduct.entries()].map(([productId, quantity]) => ({ productId, quantity }));
+}
+
 export function createOrderHandler({
   db = serverSupabase,
   createRzpOrder = createRazorpayOrder,
@@ -192,8 +210,9 @@ export function createOrderHandler({
 
           // 4b. Hold the stock while the customer pays, so two people can't
           //     pay for the last piece. Tell the second one now, not after paying.
+          let holdResult = null;
           try {
-            await holdStock(dbOrder.id, { db });
+            holdResult = await holdStock(dbOrder.id, { db });
           } catch (holdErr) {
             if (!reused) {
               await db.from('online_orders').delete().eq('id', dbOrder.id);
@@ -261,6 +280,9 @@ export function createOrderHandler({
             couponDiscount: appliedCoupon?.discountAmount || 0,
             shippingFee: appliedCoupon ? appliedCoupon.shippingFee : validatedCart.shippingFee,
             total: finalGrandTotal,
+            // What this checkout holds, so the customer's own bag doesn't show it as sold out
+            holdExpiresAt: holdResult?.held ? holdResult.expiresAt || null : null,
+            heldItems: holdResult?.held ? heldItemsFromCart(validatedCart.verifiedItems) : [],
             contact: {
               name: cleanName,
               email: cleanEmail || '',
