@@ -12,8 +12,9 @@ import {
   Shield,
 } from 'lucide-react';
 import { Logo } from '../ui/Logo';
+import NewOrderAlert from './NewOrderAlert';
 
-export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, adminUser }) {
+export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, adminUser, onOpenNewOrders }) {
   const tabs = [
     { id: 'overview', label: 'Sales & Overview', icon: LayoutDashboard },
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
@@ -52,6 +53,8 @@ export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, admi
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>POS & Store Realtime Active</span>
           </div>
+
+          <NewOrderAlert onOpen={onOpenNewOrders} />
 
           <div className="hidden sm:flex items-center gap-3 pl-3 border-l border-[#E5E5E3]">
             <div className="flex flex-col items-end">
