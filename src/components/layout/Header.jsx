@@ -25,6 +25,7 @@ import { formatIndianMobile } from '../../../shared/phone';
 import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { store } from '../../config/store';
+import { searchProducts } from '../../../shared/search';
 import { formatINR } from '../../lib/currency';
 import { useIntroReveal } from '../../hooks/useIntroReveal';
 import { prefersReducedMotion } from '../../lib/motion';
@@ -175,24 +176,10 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
   const hasCombos = liveCombos.length > 0;
 
   // Search results for dropdown
-  const searchResults = useMemo(() => {
-    if (!searchQuery.trim()) return [];
-    const q = searchQuery.toLowerCase().trim();
-    return products
-      .filter((p) => {
-        const nameMatch = (p?.name || '').toLowerCase().includes(q);
-        const catMatch =
-          (p.category || '').toLowerCase().includes(q) ||
-          (Array.isArray(p.categories) && p.categories.some((c) => (c || '').toLowerCase().includes(q)));
-        const subMatch =
-          (p.subcategory || '').toLowerCase().includes(q) ||
-          (Array.isArray(p.subcategories) && p.subcategories.some((s) => (s || '').toLowerCase().includes(q)));
-        const modelMatch = (p.compatible_models || []).some((m) => m.toLowerCase().includes(q));
-        const comboMatch = p.is_combo && 'combo'.includes(q);
-        return nameMatch || catMatch || subMatch || modelMatch || comboMatch;
-      })
-      .slice(0, 6);
-  }, [searchQuery, products]);
+  const searchResults = useMemo(
+    () => (searchQuery.trim() ? searchProducts(products, searchQuery).slice(0, 6) : []),
+    [searchQuery, products]
+  );
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
