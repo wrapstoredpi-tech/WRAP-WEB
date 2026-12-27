@@ -20,6 +20,7 @@ const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m
 const CasesPickerPage = lazy(() => import('./pages/CasesPickerPage').then((m) => ({ default: m.CasesPickerPage })));
 const ModelCasesPage = lazy(() => import('./pages/ModelCasesPage').then((m) => ({ default: m.ModelCasesPage })));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })));
+const LaunchSalePage = lazy(() => import('./pages/LaunchSalePage').then((m) => ({ default: m.LaunchSalePage })));
 const MostWantedPage = lazy(() => import('./pages/MostWantedPage').then((m) => ({ default: m.MostWantedPage })));
 const FavoritesPage = lazy(() => import('./pages/FavoritesPage').then((m) => ({ default: m.FavoritesPage })));
 const CartPage = lazy(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })));
@@ -155,6 +156,7 @@ function AppContent() {
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/most-wanted" element={<MostWantedPage />} />
+          <Route path="/launch-sale" element={<LaunchSalePage />} />
           <Route path="/favorites" element={<FavoritesPage />} />
           <Route path="/wishlist" element={<FavoritesPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
@@ -202,7 +204,7 @@ function AppContent() {
       {!isFooterHidden && <Footer />}
 
       {/* Floating WhatsApp fixed bottom-left (Hidden on reduced checkout, callback, or admin flows) */}
-      {!isFooterHidden && <FloatingWhatsApp />}
+      {!isFooterHidden && location.pathname !== '/launch-sale' && <FloatingWhatsApp />}
 
       {/* Complete Your Purchase Sheet / Panel (Triggered after Add to Bag) */}
       <CompleteYourPurchaseSheet />

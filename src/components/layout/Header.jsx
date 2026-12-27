@@ -25,6 +25,8 @@ import { formatIndianMobile } from '../../../shared/phone';
 import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { store } from '../../config/store';
+import { useLaunchSale } from '../../lib/launchSale';
+import { isSaleWord, SALE_PATH } from '../../../shared/launchSale.js';
 import { searchProducts } from '../../../shared/search';
 import { formatINR } from '../../lib/currency';
 import { useIntroReveal } from '../../hooks/useIntroReveal';
@@ -181,8 +183,24 @@ export function Header({ _activeCategory = 'All', onCategorySelect }) {
     [searchQuery, products]
   );
 
+  // Typing the launch sale word (e.g. "2027") opens the sale page, no Enter needed
+  const { sale: launchSale } = useLaunchSale();
+  const openLaunchSale = () => {
+    setSearchQuery('');
+    setActiveMegaMenu(null);
+    setIsSearchOpen(false);
+    navigate(SALE_PATH);
+  };
+  useEffect(() => {
+    if (launchSale && isSaleWord(searchQuery, launchSale.searchWord)) openLaunchSale();
+  }, [searchQuery, launchSale]);
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
+    if (launchSale && isSaleWord(searchQuery, launchSale.searchWord)) {
+      openLaunchSale();
+      return;
+    }
     if (searchQuery.trim()) {
       setActiveMegaMenu(null);
       setIsSearchOpen(false);
