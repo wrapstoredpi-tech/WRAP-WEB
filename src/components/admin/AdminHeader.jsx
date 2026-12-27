@@ -10,6 +10,7 @@ import {
   LogOut,
   ExternalLink,
   Shield,
+  Gift,
 } from 'lucide-react';
 import { Logo } from '../ui/Logo';
 import NewOrderAlert from './NewOrderAlert';
@@ -21,6 +22,7 @@ export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, admi
     { id: 'hero', label: 'Hero Slider', icon: Sliders },
     { id: 'featured', label: 'Featured & Deals', icon: Sparkles },
     { id: 'wanted', label: 'Most Wanted', icon: Flame },
+    { id: 'launch', label: 'Launch sale', icon: Gift },
     { id: 'offers', label: 'Offers', icon: Tag },
     { id: 'products', label: 'Products & Stock', icon: Package },
   ];

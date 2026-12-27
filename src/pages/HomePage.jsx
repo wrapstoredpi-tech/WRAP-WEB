@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useSearchParams, useLocation, Link } from 'react-router-dom';
+import { useSearchParams, useLocation, Link, useNavigate } from 'react-router-dom';
+import { useLaunchSale } from '../lib/launchSale';
+import { isSaleWord, SALE_PATH } from '../../shared/launchSale.js';
 import { HeroFirstScreen } from '../components/home/HeroFirstScreen';
 import { ShopByPhoneSection } from '../components/home/ShopByPhoneSection';
 import { MostWantedSection } from '../components/home/MostWantedSection';
@@ -130,6 +132,12 @@ export function HomePage() {
   const seriesQuery = searchParams.get('series');
   const modelQuery = searchParams.get('model');
   const searchQuery = searchParams.get('search');
+  // A shared /?search=2027 link opens the launch sale too
+  const navigate = useNavigate();
+  const { sale: launchSale } = useLaunchSale();
+  useEffect(() => {
+    if (launchSale && searchQuery && isSaleWord(searchQuery, launchSale.searchWord)) navigate(SALE_PATH, { replace: true });
+  }, [launchSale, searchQuery, navigate]);
   const viewQuery = searchParams.get('view');
   const featuredQuery = searchParams.get('featured') === '1';
 

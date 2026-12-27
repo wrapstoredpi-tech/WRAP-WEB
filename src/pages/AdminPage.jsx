@@ -7,6 +7,7 @@ import { AdminOrdersTab } from '../components/admin/AdminOrdersTab';
 import { AdminHeroTab } from '../components/admin/AdminHeroTab';
 import { AdminFeaturedTab } from '../components/admin/AdminFeaturedTab';
 import { AdminMostWantedTab } from '../components/admin/AdminMostWantedTab';
+import { AdminLaunchSaleTab } from '../components/admin/AdminLaunchSaleTab';
 import { AdminOffersTab } from '../components/admin/AdminOffersTab';
 import { AdminProductOffersTab } from '../components/admin/AdminProductOffersTab';
 import { AdminProductsTab } from '../components/admin/AdminProductsTab';
@@ -433,6 +434,8 @@ export function AdminPage() {
         )}
 
         {activeTab === 'wanted' && <AdminMostWantedTab products={products} />}
+
+        {activeTab === 'launch' && <AdminLaunchSaleTab products={products} />}
 
         {activeTab === 'offers' && (
           <div className="space-y-10">
