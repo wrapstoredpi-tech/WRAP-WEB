@@ -11,11 +11,13 @@ import {
   ExternalLink,
   Shield,
   Gift,
+  RefreshCw,
 } from 'lucide-react';
 import { Logo } from '../ui/Logo';
 import NewOrderAlert from './NewOrderAlert';
 
-export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, adminUser, onOpenNewOrders }) {
+export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, adminUser, onOpenNewOrders, onRefresh, refreshing = false, fullWidth = false }) {
+  const width = fullWidth ? 'px-3 sm:px-5' : 'max-w-[1400px] mx-auto px-4 sm:px-6';
   const tabs = [
     { id: 'overview', label: 'Sales & Overview', icon: LayoutDashboard },
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
@@ -30,7 +32,7 @@ export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, admi
   return (
     <header className="bg-white border-b border-[#E5E5E3] sticky top-0 z-30">
       {/* Top Bar */}
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div className={`${width} h-16 flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <Logo />
           <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 rounded-[4px] bg-[#141414] text-white text-[11px] font-semibold tracking-wide uppercase">
@@ -53,8 +55,21 @@ export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, admi
 
           <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>POS & Store Realtime Active</span>
+            <span>Live</span>
           </div>
+
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              title="Refresh orders"
+              aria-label="Refresh orders"
+              className="w-9 h-9 shrink-0 flex items-center justify-center rounded-[6px] border border-[#E5E5E3] text-[#141414] hover:border-[#141414] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+          )}
 
           <NewOrderAlert onOpen={onOpenNewOrders} />
 
@@ -97,7 +112,7 @@ export function AdminHeader({ activeTab, onTabChange, onLogout, adminEmail, admi
       </div>
 
       {/* Tabs Navigation */}
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6">
+      <div className={width}>
         <nav className="flex space-x-1 sm:space-x-2 overflow-x-auto no-scrollbar" aria-label="Admin navigation">
           {tabs.map((tab) => {
             const Icon = tab.icon;
