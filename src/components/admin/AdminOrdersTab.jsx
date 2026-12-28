@@ -1,20 +1,18 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search,
-  CheckCircle2,
+  Check,
   Clock,
   Truck,
   Package,
+  Box,
   X,
-  Phone,
-  Mail,
-  MapPin,
-  CreditCard,
-  RefreshCw,
-  AlertCircle,
+  Copy,
+  Download,
+  MoreHorizontal,
   RotateCcw,
-  History,
-  ExternalLink,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { formatINR } from '../../lib/currency';
 import {
@@ -22,123 +20,153 @@ import {
   getAllowedNextFulfillmentStatus,
   canCancelOrderInAdmin,
 } from '../../lib/checkout';
+import {
+  STATUS_TABS,
+  adminOrdersToCsv,
+  canRefundOrder,
+  countOrdersByGroup,
+  dateRangeBounds,
+  orderInGroup,
+  orderSteps,
+  paidRevenue,
+} from '../../../shared/adminOrders.js';
 import { CompactComboComponentList } from '../cart/OrderItemsList';
+import './AdminOrdersTab.css';
 
-const ORDER_FILTER_PILLS = [
-  { id: 'ALL', label: 'All Orders' },
-  { id: 'CONFIRMED', label: 'Confirmed' },
-  { id: 'PACKED', label: 'Packed' },
-  { id: 'SHIPPED', label: 'Shipped' },
-  { id: 'DELIVERED', label: 'Delivered' },
-  { id: 'PENDING', label: 'Pending' },
-  { id: 'CANCELLED', label: 'Cancelled' },
+const STATUS_BADGES = {
+  PENDING: ['New', '#eff6ff', '#1d4ed8', Clock],
+  CONFIRMED: ['New', '#eff6ff', '#1d4ed8', Clock],
+  PROCESSING: ['Processing', '#fff7ed', '#c2410c', Package],
+  PACKED: ['Ready to Ship', '#f3e8ff', '#7e22ce', Box],
+  READY_FOR_PICKUP: ['Ready to Ship', '#f3e8ff', '#7e22ce', Box],
+  SHIPPED: ['Shipped', '#e0f2fe', '#0369a1', Truck],
+  DELIVERED: ['Delivered', '#dcfce7', '#15803d', Check],
+  CANCELLED: ['Cancelled', '#fef2f2', '#b91c1c', X],
+  RETURNED: ['Returned', '#fdf2f8', '#9d174d', RotateCcw],
+};
+
+const NEXT_STEP_LABELS = {
+  PACKED: 'Mark as packed',
+  SHIPPED: 'Mark as shipped',
+  DELIVERED: 'Mark as delivered',
+};
+
+const CANCEL_REASONS = [
+  'Customer requested cancellation',
+  'Product out of stock / defect',
+  'Incorrect shipping address',
+  'Customer unreachable by phone',
+  'Duplicate order',
 ];
 
-const PAYMENT_FILTER_OPTIONS = [
-  { id: 'ALL', label: 'All Payments' },
-  { id: 'PAID', label: 'Paid' },
-  { id: 'PENDING', label: 'Pending' },
-  { id: 'FAILED', label: 'Failed' },
-  { id: 'REFUNDED', label: 'Refunded' },
-];
+// Width from which list and details fit next to each other (same value in AdminOrdersTab.css)
+const SIDE_BY_SIDE_WIDTH = 1100;
 
-function getFulfillmentBadge(status = '') {
-  const s = String(status || '').toUpperCase();
-  if (s === 'DELIVERED') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-emerald-50 text-emerald-800 text-[11px] font-semibold border border-emerald-200">
-        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-        <span>Delivered</span>
-      </span>
-    );
-  }
-  if (s === 'SHIPPED') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-blue-50 text-blue-800 text-[11px] font-semibold border border-blue-200">
-        <Truck className="w-3 h-3 text-blue-600" />
-        <span>Shipped</span>
-      </span>
-    );
-  }
-  if (s === 'PACKED' || s === 'READY_FOR_PICKUP') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-amber-50 text-amber-800 text-[11px] font-semibold border border-amber-200">
-        <Package className="w-3 h-3 text-amber-600" />
-        <span>Packed</span>
-      </span>
-    );
-  }
-  if (s === 'CANCELLED' || s === 'RETURNED') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-red-50 text-red-800 text-[11px] font-semibold border border-red-200">
-        <X className="w-3 h-3 text-red-600" />
-        <span>{s === 'RETURNED' ? 'Returned' : 'Cancelled'}</span>
-      </span>
-    );
-  }
-  if (s === 'CONFIRMED' || s === 'PROCESSING') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[#FAFAF9] text-[#141414] text-[11px] font-semibold border border-[#E5E5E3]">
-        <CheckCircle2 className="w-3 h-3 text-[#B0521F]" />
-        <span>Confirmed</span>
-      </span>
-    );
-  }
+const money = (v) => formatINR(v || 0, { decimals: 2 });
+const statusOf = (o) => String(o?.order_status || o?.status || 'PENDING').toUpperCase();
+const paymentOf = (o) => String(o?.payment_status || 'PENDING').toUpperCase();
+const refundOf = (o) => String(o?.refund_status || 'NONE').toUpperCase();
+const numberOf = (o) => o.order_number || o.orderId;
+const keyOf = (o) => o.id || o.orderId;
+const nextOf = (o) => getAllowedNextFulfillmentStatus(statusOf(o), paymentOf(o));
+
+const formatDate = (value, withTime = true) =>
+  value
+    ? new Date(value).toLocaleString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        ...(withTime ? { hour: '2-digit', minute: '2-digit', hour12: true } : {}),
+      })
+    : '';
+
+function StatusBadge({ status }) {
+  const [label, background, color, Icon] = STATUS_BADGES[status] || [status, '#f3f4f6', '#4b5563', Clock];
   return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[#FAFAF9] text-[#6B6B6B] text-[11px] font-semibold border border-[#E5E5E3]">
-      <Clock className="w-3 h-3 text-[#6B6B6B]" />
-      <span>{status || 'Pending'}</span>
+    <span className="oo-status" style={{ background, color }}>
+      <Icon size={12} strokeWidth={2.5} /> {label}
     </span>
   );
 }
 
-function getPaymentBadge(paymentStatus = '', refundStatus = 'NONE') {
-  const ps = String(paymentStatus || 'PENDING').toUpperCase();
-  const rs = String(refundStatus || 'NONE').toUpperCase();
-
-  let badgeClass = 'bg-[#FAFAF9] text-[#6B6B6B] border-[#E5E5E3]';
-  if (ps === 'PAID') badgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
-  else if (ps === 'REFUNDED') badgeClass = 'bg-slate-100 text-slate-800 border-slate-300';
-  else if (ps === 'FAILED') badgeClass = 'bg-red-50 text-red-700 border-red-200';
-  else if (ps === 'AUTHORIZED') badgeClass = 'bg-amber-50 text-amber-800 border-amber-200';
-
+// Payment status under the amount. An unfinished refund matters more than "Paid".
+function PaymentText({ order }) {
+  const payment = paymentOf(order);
+  const refund = refundOf(order);
+  let label = payment.charAt(0) + payment.slice(1).toLowerCase();
+  let color = { PAID: '#15803d', REFUNDED: '#9d174d', FAILED: '#b91c1c' }[payment] || '#b45309';
+  if (payment !== 'REFUNDED' && refund === 'FAILED') [label, color] = ['Refund failed', '#b91c1c'];
+  else if (payment !== 'REFUNDED' && refund === 'PENDING') [label, color] = ['Refund pending', '#b45309'];
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      <span className={`inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] font-semibold border ${badgeClass}`}>
-        {ps}
-      </span>
-      {rs && rs !== 'NONE' && (
-        <span
-          className={`inline-flex items-center px-2 py-0.5 rounded-[4px] text-[10px] font-semibold border ${
-            rs === 'PROCESSED'
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : rs === 'FAILED'
-                ? 'bg-red-50 text-red-700 border-red-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
-          }`}
-        >
-          Refund: {rs}
-        </span>
-      )}
+    <span className="oo-pay" style={{ color }}>
+      <i /> {label}
+    </span>
+  );
+}
+
+function ItemThumb({ item, imageFor }) {
+  const src = item.custom_image_path ? item.custom_image_url : imageFor(item);
+  return (
+    <span className={`oo-thumb ${item.custom_image_path ? 'is-custom' : ''}`} title={item.name}>
+      {src ? <img src={src} alt={item.name} loading="lazy" /> : <Package size={15} />}
+    </span>
+  );
+}
+
+function deliveryLine(order) {
+  if (typeof order.shipping_address === 'string' && order.shipping_address) return order.shipping_address;
+  const d = order.delivery;
+  if (typeof d === 'string') return d;
+  return [d?.address, d?.city, d?.state, d?.pincode].filter(Boolean).join(', ') || 'No address';
+}
+
+function Dialog({ title, onClose, children }) {
+  const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const before = document.activeElement;
+    ref.current?.querySelector('input, select, button')?.focus();
+    const onKey = (e) => e.key === 'Escape' && closeRef.current();
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      before?.focus?.();
+    };
+  }, []);
+  return (
+    <div className="oo-veil is-dark" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="oo-modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+        <h2>{title}</h2>
+        {children}
+      </div>
     </div>
   );
 }
 
-function formatDeliveryLine(delivery, shippingAddress) {
-  if (shippingAddress && typeof shippingAddress === 'string') return shippingAddress;
-  if (typeof delivery === 'string' && delivery.trim()) return delivery;
-  if (delivery && typeof delivery === 'object') {
-    const parts = [delivery.address, delivery.city, delivery.state, delivery.pincode].filter(Boolean);
-    if (parts.length > 0) return parts.join(', ');
-  }
-  return '—';
+function TrackingFields({ tracking, onChange }) {
+  const set = (key) => (e) => onChange({ ...tracking, [key]: e.target.value });
+  return (
+    <>
+      <div className="oo-pair">
+        <input className="oo-input" aria-label="Courier" placeholder="Courier" value={tracking.courierName} onChange={set('courierName')} />
+        <input className="oo-input" aria-label="Tracking number" placeholder="Tracking number" value={tracking.trackingNumber} onChange={set('trackingNumber')} />
+      </div>
+      <input className="oo-input" type="url" aria-label="Tracking link" placeholder="Tracking link (https://...)" value={tracking.trackingUrl} onChange={set('trackingUrl')} />
+    </>
+  );
 }
+
+const trackingOf = (order) => ({
+  courierName: order?.courier_name || order?.courier_partner || '',
+  trackingNumber: order?.tracking_number || '',
+  trackingUrl: order?.tracking_url || '',
+});
 
 export function AdminOrdersTab({
   orders = [],
+  products = [],
   loading = false,
   error = '',
-  onRefresh,
   onUpdateOrderStatus,
   onUpdateOrderTracking,
   onCancelOrder,
@@ -147,862 +175,629 @@ export function AdminOrdersTab({
   onSelectOrder,
 }) {
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [group, setGroup] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [dateRange, setDateRange] = useState('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
-  // Drawer action state
-  const [actionBusy, setActionBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
-  const [actionSuccess, setActionSuccess] = useState('');
-  const [trackingNumberInput, setTrackingNumberInput] = useState('');
-  const [courierNameInput, setCourierNameInput] = useState('');
-  const [trackingUrlInput, setTrackingUrlInput] = useState('');
-  const [statusNoteInput, setStatusNoteInput] = useState('');
-  const [cancelReasonInput, setCancelReasonInput] = useState('');
+  const [menu, setMenu] = useState(null);
+  const [dialog, setDialog] = useState(null); // { type: 'ship' | 'cancel' | 'refund', order }
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null); // { key, bad, text }
+  const [note, setNote] = useState('');
+  const [reason, setReason] = useState(CANCEL_REASONS[0]);
+  const [otherReason, setOtherReason] = useState('');
+  const [tracking, setTracking] = useState(trackingOf(null));
+  const [editingTracking, setEditingTracking] = useState(false);
+
+  const splitRef = useRef(null);
+  const autoSelected = useRef(false);
+  const selectedKey = selectedOrder ? keyOf(selectedOrder) : null;
+
+  // Open the newest order on arrival, but only when the details fit next to the list
+  useEffect(() => {
+    if (autoSelected.current || orders.length === 0) return;
+    autoSelected.current = true;
+    if (!selectedOrder && (splitRef.current?.clientWidth || 0) >= SIDE_BY_SIDE_WIDTH) onSelectOrder(orders[0]);
+  }, [orders, selectedOrder, onSelectOrder]);
 
   useEffect(() => {
-    setActionError('');
-    setActionSuccess('');
-    setStatusNoteInput('');
-    setCancelReasonInput('');
-    if (selectedOrder) {
-      setTrackingNumberInput(selectedOrder.tracking_number || '');
-      setCourierNameInput(selectedOrder.courier_name || selectedOrder.courier_partner || '');
-      setTrackingUrlInput(selectedOrder.tracking_url || '');
-    } else {
-      setTrackingNumberInput('');
-      setCourierNameInput('');
-      setTrackingUrlInput('');
-    }
-  }, [selectedOrder?.id, selectedOrder?.orderId]);
+    setNote('');
+    setEditingTracking(false);
+  }, [selectedKey]);
 
+  const { from, to } = dateRange === 'custom' ? { from: customFrom, to: customTo } : dateRangeBounds(dateRange);
+
+  // Counts follow the dates, like in the POS. Search and payment only narrow the list.
+  const datedOrders = useMemo(() => filterAdminOrders(orders, { dateFrom: from, dateTo: to }), [orders, from, to]);
+  const counts = useMemo(() => countOrdersByGroup(datedOrders), [datedOrders]);
   const filteredOrders = useMemo(
-    () =>
-      filterAdminOrders(orders, {
-        search,
-        orderStatus: statusFilter,
-        paymentStatus: paymentFilter,
-        dateFrom,
-        dateTo,
-      }),
-    [orders, search, statusFilter, paymentFilter, dateFrom, dateTo]
+    () => filterAdminOrders(datedOrders, { search, paymentStatus: paymentFilter }).filter((o) => orderInGroup(o, group)),
+    [datedOrders, search, paymentFilter, group]
   );
 
-  const hasActiveFilters =
-    search.trim() !== '' ||
-    statusFilter !== 'ALL' ||
-    paymentFilter !== 'ALL' ||
-    dateFrom !== '' ||
-    dateTo !== '';
+  useEffect(() => setPage(1), [search, group, paymentFilter, dateRange, customFrom, customTo, pageSize]);
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * pageSize;
+  const pageOrders = filteredOrders.slice(pageStart, pageStart + pageSize);
 
-  const clearFilters = () => {
-    setSearch('');
-    setStatusFilter('ALL');
-    setPaymentFilter('ALL');
-    setDateFrom('');
-    setDateTo('');
-  };
+  const imageFor = useMemo(() => {
+    const images = new Map();
+    for (const p of products) {
+      const src = p.images?.[0] || p.image;
+      if (!src) continue;
+      for (const key of [p.id, p.product_id]) if (key && !images.has(key)) images.set(key, src);
+    }
+    return (item) =>
+      images.get(item.product_id) ||
+      images.get(item.combo_id) ||
+      images.get(item.product_id_code) ||
+      (item.combo_components || []).map((c) => images.get(c.product_id)).find(Boolean) ||
+      null;
+  }, [products]);
 
-  const handleAdvanceStatus = async (order, nextStatus) => {
-    if (!onUpdateOrderStatus || !nextStatus) return;
-    setActionBusy(true);
-    setActionError('');
-    setActionSuccess('');
+  // Runs a server action and shows its result on that order's panel
+  const run = async (order, action) => {
+    const key = keyOf(order);
+    setBusy(true);
+    setMessage(null);
     try {
-      const targetId = order.id || order.orderId;
-      await onUpdateOrderStatus(targetId, nextStatus, {
-        trackingNumber: trackingNumberInput || order.tracking_number || null,
-        courierName: courierNameInput || order.courier_name || order.courier_partner || null,
-        trackingUrl: trackingUrlInput || order.tracking_url || null,
-        note: statusNoteInput || null,
-      });
-      setActionSuccess(`Order moved to ${nextStatus}.`);
-      setStatusNoteInput('');
+      setMessage({ key, ...(await action(key)) });
     } catch (err) {
-      setActionError(err.message || 'Unable to update order status.');
+      setMessage({ key, bad: true, text: err.message || 'Something went wrong. Please try again.' });
     } finally {
-      setActionBusy(false);
+      setBusy(false);
+      setDialog(null);
     }
   };
 
-  const handleSaveTracking = async () => {
-    if (!selectedOrder || !onUpdateOrderTracking) return;
-    setActionBusy(true);
-    setActionError('');
-    setActionSuccess('');
-    try {
-      await onUpdateOrderTracking(selectedOrder.id || selectedOrder.orderId, {
-        trackingNumber: trackingNumberInput,
-        courierName: courierNameInput,
-        trackingUrl: trackingUrlInput,
+  const moveTo = (order, status, details) =>
+    run(order, async (id) => {
+      await onUpdateOrderStatus(id, status, {
+        trackingNumber: details.trackingNumber || null,
+        courierName: details.courierName || null,
+        trackingUrl: details.trackingUrl || null,
+        note: note.trim() || null,
       });
-      setActionSuccess('Tracking details saved.');
-    } catch (err) {
-      setActionError(err.message || 'Unable to save tracking details.');
-    } finally {
-      setActionBusy(false);
-    }
-  };
+      setNote('');
+      return { text: `Order is now ${STATUS_BADGES[status][0]}.` };
+    });
 
-  const handleCancelOrder = async ({ initiateRefund = false } = {}) => {
-    if (!selectedOrder || !onCancelOrder) return;
-    setActionBusy(true);
-    setActionError('');
-    setActionSuccess('');
-    try {
-      const reason = cancelReasonInput.trim() || 'Cancelled by store admin';
-      const res = await onCancelOrder(selectedOrder.id || selectedOrder.orderId, {
-        reason,
+  const saveTracking = (order) =>
+    run(order, async (id) => {
+      await onUpdateOrderTracking(id, tracking);
+      setEditingTracking(false);
+      return { text: 'Tracking saved.' };
+    });
+
+  const cancel = (order, initiateRefund) =>
+    run(order, async (id) => {
+      const res = await onCancelOrder(id, {
+        reason: (reason === 'Other' ? otherReason.trim() : reason) || 'Cancelled by store admin',
         initiateRefund,
       });
+      const done = `Order cancelled${res?.stockRestored ? ' and stock restored' : ''}`;
       if (res?.refundError) {
-        setActionError(
-          `Order cancelled${res.stockRestored ? ' and stock restored' : ''}, but Razorpay refund failed: ${res.refundError.message}`
-        );
-      } else if (res?.refund) {
-        setActionSuccess(
-          `Order cancelled${res.stockRestored ? ', stock restored' : ''}, and Razorpay refund ${res.refund.refundId} is ${res.refund.refundStatus}.`
-        );
-      } else {
-        setActionSuccess(
-          `Order cancelled${res?.stockRestored ? ' and inventory restored atomically.' : '.'}`
-        );
+        return { bad: true, text: `${done}, but the Razorpay refund failed: ${res.refundError.message}` };
       }
-      setCancelReasonInput('');
-    } catch (err) {
-      setActionError(err.message || 'Unable to cancel order.');
-    } finally {
-      setActionBusy(false);
-    }
-  };
+      return { text: res?.refund ? `${done}. Refund ${res.refund.refundId} is ${res.refund.refundStatus}.` : `${done}.` };
+    });
 
-  const handleRefundClick = async () => {
-    if (!selectedOrder || !onInitiateRefund) return;
-    setActionBusy(true);
-    setActionError('');
-    setActionSuccess('');
-    try {
-      const res = await onInitiateRefund(selectedOrder.id || selectedOrder.orderId, {
+  const refund = (order) =>
+    run(order, async (id) => {
+      const res = await onInitiateRefund(id, {
         reason:
-          selectedCurrStatus === 'RETURNED'
+          statusOf(order) === 'RETURNED'
             ? 'Customer refund for returned order'
-            : selectedOrder.cancelled_reason || 'Customer refund for cancelled order',
+            : order.cancelled_reason || 'Customer refund for cancelled order',
       });
-      setActionSuccess(
-        `Razorpay refund ${res.refundId} recorded with status ${res.refundStatus} (${formatINR(res.refundAmount)}).`
-      );
-    } catch (err) {
-      setActionError(err.message || 'Razorpay refund initiation failed.');
-    } finally {
-      setActionBusy(false);
+      return { text: `Refund ${res.refundId} is ${res.refundStatus} (${money(res.refundAmount)}).` };
+    });
+
+  const openDialog = (type, order) => {
+    setMenu(null);
+    if (type === 'ship') setTracking(trackingOf(order));
+    if (type === 'cancel') {
+      setReason(CANCEL_REASONS[0]);
+      setOtherReason('');
     }
+    setDialog({ type, order });
   };
 
-  const selectedCurrStatus = String(selectedOrder?.order_status || selectedOrder?.status || '').toUpperCase();
-  const selectedPaymentStatus = String(selectedOrder?.payment_status || 'PENDING').toUpperCase();
-  const selectedRefundStatus = String(selectedOrder?.refund_status || 'NONE').toUpperCase();
-  const nextFulfillment = selectedOrder
-    ? getAllowedNextFulfillmentStatus(selectedCurrStatus, selectedPaymentStatus)
-    : null;
-  const canCancelSelected = selectedOrder ? canCancelOrderInAdmin(selectedCurrStatus) : false;
-  const canRefundSelected =
-    selectedOrder &&
-    ['CANCELLED', 'RETURNED'].includes(selectedCurrStatus) &&
-    selectedPaymentStatus === 'PAID' &&
-    ['NONE', 'FAILED'].includes(selectedRefundStatus);
+  const goNext = (order) => {
+    setMenu(null);
+    const next = nextOf(order);
+    if (next === 'SHIPPED') openDialog('ship', order);
+    else if (next) moveTo(order, next, trackingOf(order));
+  };
+
+  // Fixed on top of the page, because the scrolling list would cut it off
+  const openMenu = (e, order) => {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    onSelectOrder(order);
+    setMenu({
+      order,
+      style: {
+        right: document.documentElement.clientWidth - rect.right,
+        ...(rect.bottom + 150 > window.innerHeight
+          ? { bottom: window.innerHeight - rect.top + 6 }
+          : { top: rect.bottom + 6 }),
+      },
+    });
+  };
+
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e) => e.key === 'Escape' && setMenu(null);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menu]);
+
+  const exportCsv = () => {
+    const url = URL.createObjectURL(new Blob([adminOrdersToCsv(filteredOrders)], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'WrapStore_Online_Orders.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const order = selectedOrder;
+  const status = statusOf(order);
+  const refundStatus = refundOf(order);
+  const next = order ? nextOf(order) : null;
+  const canCancel = order ? canCancelOrderInAdmin(status) : false;
+  const canRefund = order ? canRefundOrder(order) : false;
+  const hasShipment = ['PACKED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED'].includes(status);
+  const history = order?.status_history || [];
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Tab Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-[24px] font-semibold text-[#141414] tracking-tight">
-            Orders & Shipments
-          </h1>
-          <p className="text-[13px] text-[#6B6B6B] mt-0.5">
-            Monitor incoming customer purchases, inspect order lines, manage fulfillment, cancellations, and Razorpay refunds
-          </p>
-        </div>
+    <div className="oo-page">
+      {error && <div className="oo-msg is-bad" role="alert">{error}</div>}
 
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] border border-[#E5E5E3] bg-white hover:border-[#141414] text-[12px] font-semibold text-[#141414] transition-colors cursor-pointer disabled:opacity-50 self-start"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Refreshing...' : 'Refresh Orders'}</span>
+      {/* Status counts, which are also the status filter */}
+      <div className="oo-stats">
+        {STATUS_TABS.map(({ key, label }) => (
+          <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(key)}>
+            <b>{counts[key]}</b>
+            <span>{label}</span>
           </button>
-        )}
+        ))}
+        <div title="Paid orders, without cancelled, returned and refunded ones">
+          <b>{formatINR(paidRevenue(datedOrders))}</b>
+          <span>Revenue</span>
+        </div>
       </div>
 
-      {error && (
-        <div className="p-3.5 bg-red-50 border border-red-200 rounded-[6px] text-[13px] text-red-800 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <div className="oo-filters">
+        <label className="oo-search">
+          <Search size={15} className="shrink-0" />
+          <input
+            type="text"
+            aria-label="Search orders"
+            placeholder="Search order, name, phone, payment ID or tracking"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <button type="button" onClick={() => setSearch('')} aria-label="Clear search">
+              <X size={14} />
+            </button>
+          )}
+        </label>
+        <select value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value)} aria-label="Payment">
+          <option value="ALL">All payments</option>
+          <option value="PAID">Paid</option>
+          <option value="PENDING">Pending</option>
+          <option value="FAILED">Failed</option>
+          <option value="REFUNDED">Refunded</option>
+        </select>
+        <select value={dateRange} onChange={(e) => setDateRange(e.target.value)} aria-label="Dates">
+          <option value="all">All time</option>
+          <option value="today">Today</option>
+          <option value="yesterday">Yesterday</option>
+          <option value="week">This week</option>
+          <option value="month">This month</option>
+          <option value="custom">Custom range</option>
+        </select>
+        {dateRange === 'custom' && (
+          <>
+            <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} aria-label="From date" />
+            <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} aria-label="To date" />
+          </>
+        )}
+        <button
+          type="button"
+          className="oo-icon-btn"
+          onClick={exportCsv}
+          disabled={filteredOrders.length === 0}
+          title="Export to CSV"
+          aria-label="Export to CSV"
+        >
+          <Download size={15} />
+        </button>
+      </div>
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white border border-[#E5E5E3] rounded-[8px] p-4 space-y-3">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-          {/* Search */}
-          <div className="relative flex-1 max-w-xl">
-            <Search className="w-4 h-4 text-[#6B6B6B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search order #, customer name, phone, pay_... reference, or tracking #..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-[13px] bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] text-[#141414] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#141414] focus:bg-white"
-            />
-          </div>
-
-          {/* Payment status & date filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Filter by payment status"
-              value={paymentFilter}
-              onChange={(e) => setPaymentFilter(e.target.value)}
-              className="text-[12px] font-medium bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] px-2.5 py-2 text-[#141414] focus:outline-none focus:border-[#141414]"
-            >
-              {PAYMENT_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="date"
-              aria-label="Filter from date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="text-[12px] bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] px-2.5 py-1.5 text-[#141414] focus:outline-none focus:border-[#141414]"
-            />
-            <span className="text-[11px] text-[#6B6B6B]">to</span>
-            <input
-              type="date"
-              aria-label="Filter to date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="text-[12px] bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] px-2.5 py-1.5 text-[#141414] focus:outline-none focus:border-[#141414]"
-            />
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="px-2.5 py-1.5 text-[12px] font-semibold text-[#B0521F] hover:underline cursor-pointer"
-              >
-                Clear
-              </button>
+      <div className="oo-split" ref={splitRef}>
+        <section className="oo-card oo-list" aria-label="Orders">
+          <div className="oo-rows">
+            {pageOrders.length === 0 ? (
+              <div className="oo-empty">
+                <b>{orders.length > 0 ? 'No orders found' : loading ? 'Loading orders...' : 'No orders yet'}</b>
+                {orders.length > 0
+                  ? 'No orders match your search and filters.'
+                  : !loading && 'New website orders will appear here by themselves.'}
+              </div>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th className="oo-c-order">Order</th>
+                    <th className="oo-c-customer">Customer</th>
+                    <th className="oo-c-items">Items</th>
+                    <th className="oo-c-amount">Amount</th>
+                    <th>Status</th>
+                    <th className="oo-c-more" aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageOrders.map((o) => {
+                    const items = o.items || [];
+                    return (
+                      <tr key={keyOf(o)} className={keyOf(o) === selectedKey ? 'is-selected' : ''} onClick={() => onSelectOrder(o)}>
+                        <td>
+                          <button type="button" className="oo-id">{numberOf(o)}</button>
+                          <small>{formatDate(o.createdAt)}</small>
+                        </td>
+                        <td>
+                          <b title={o.contact?.name}>{o.contact?.name || 'Customer'}</b>
+                          <small>{o.contact?.phone}</small>
+                        </td>
+                        <td>
+                          <div className="oo-thumbs">
+                            {items.slice(0, items.length > 3 ? 2 : 3).map((item, i) => (
+                              <ItemThumb key={item.id || i} item={item} imageFor={imageFor} />
+                            ))}
+                            {items.length > 3 && <em>+{items.length - 2}</em>}
+                          </div>
+                        </td>
+                        <td>
+                          <b>{money(o.total)}</b>
+                          <PaymentText order={o} />
+                        </td>
+                        <td><StatusBadge status={statusOf(o)} /></td>
+                        <td>
+                          <button
+                            type="button"
+                            className="oo-icon-btn oo-icon-btn-sm"
+                            onClick={(e) => openMenu(e, o)}
+                            aria-label={`Actions for ${numberOf(o)}`}
+                          >
+                            <MoreHorizontal size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </div>
-        </div>
 
-        {/* Order Status Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-          {ORDER_FILTER_PILLS.map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setStatusFilter(pill.id)}
-              className={`px-3 py-1.5 text-[12px] font-semibold rounded-[6px] transition-colors whitespace-nowrap cursor-pointer ${
-                statusFilter === pill.id
-                  ? 'bg-[#141414] text-white'
-                  : 'bg-[#FAFAF9] text-[#6B6B6B] hover:text-[#141414] hover:bg-[#E5E5E3]/50 border border-[#E5E5E3]'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Orders Table */}
-      <div className="bg-white border border-[#E5E5E3] rounded-[8px] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px] border-collapse">
-            <thead>
-              <tr className="bg-[#FAFAF9] border-b border-[#E5E5E3] text-[#6B6B6B]">
-                <th className="py-3 px-4 font-medium">Order #</th>
-                <th className="py-3 px-4 font-medium">Date</th>
-                <th className="py-3 px-4 font-medium">Customer Details</th>
-                <th className="py-3 px-4 font-medium">Items & Models</th>
-                <th className="py-3 px-4 font-medium">Total</th>
-                <th className="py-3 px-4 font-medium">Payment</th>
-                <th className="py-3 px-4 font-medium">Fulfillment</th>
-                <th className="py-3 px-4 font-medium text-right">Next Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5E5E3]">
-              {filteredOrders.length > 0 ? (
-                filteredOrders.map((ord) => {
-                  const nextStep = getAllowedNextFulfillmentStatus(
-                    ord.order_status || ord.status,
-                    ord.payment_status
-                  );
-                  return (
-                    <tr
-                      key={ord.id || ord.orderId}
-                      onClick={() => onSelectOrder(ord)}
-                      className="hover:bg-[#FAFAF9]/60 transition-colors cursor-pointer"
-                    >
-                      <td className="py-3.5 px-4 font-mono font-semibold text-[#141414] whitespace-nowrap">
-                        <div>{ord.order_number || ord.orderId}</div>
-                        {ord.razorpay_payment_id && (
-                          <div className="text-[10px] font-normal text-[#6B6B6B]">
-                            {ord.razorpay_payment_id}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-[#6B6B6B] whitespace-nowrap">
-                        {ord.createdAt
-                          ? new Date(ord.createdAt).toLocaleDateString('en-IN', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })
-                          : '—'}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-medium text-[#141414]">
-                          {ord.contact?.name || 'Customer'}
-                        </div>
-                        <div className="text-[11px] text-[#6B6B6B]">
-                          {ord.contact?.phone || '—'}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="space-y-0.5">
-                          {(ord.items || []).slice(0, 2).map((it, idx) => (
-                            <div key={idx} className="text-[#141414] text-[12px] line-clamp-1">
-                              <span>
-                                {it.quantity}x {it.name}
-                                {it.custom_image_path && (
-                                  <span className="ml-1 px-1.5 py-0.5 rounded-[4px] bg-[#F9EDE7] text-[#B0521F] text-[10px] font-semibold uppercase">Custom</span>
-                                )}
-                              </span>
-                              {it.selected_model && it.selected_model.toLowerCase() !== 'universal' && (
-                                <span className="text-[#6B6B6B] ml-1">({it.selected_model})</span>
-                              )}
-                              {it.color && (
-                                <span className="text-[#B0521F] ml-1">[{it.color}]</span>
-                              )}
-                            </div>
-                          ))}
-                          {(ord.items?.length || 0) > 2 && (
-                            <span className="text-[11px] text-[#6B6B6B]">
-                              +{ord.items.length - 2} more items
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 font-semibold text-[#141414] tabular-nums whitespace-nowrap">
-                        {formatINR(ord.total)}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        {getPaymentBadge(ord.payment_status, ord.refund_status)}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        {getFulfillmentBadge(ord.order_status || ord.status)}
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        {nextStep ? (
-                          <button
-                            type="button"
-                            disabled={actionBusy}
-                            onClick={() => handleAdvanceStatus(ord, nextStep)}
-                            className="text-[12px] font-semibold bg-[#141414] hover:bg-black text-white rounded-[4px] px-2.5 py-1 transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            Mark {nextStep.charAt(0) + nextStep.slice(1).toLowerCase()}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onSelectOrder(ord)}
-                            className="text-[12px] font-semibold text-[#B0521F] hover:underline cursor-pointer"
-                          >
-                            Details
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              ) : (
-                <tr>
-                  <td colSpan="8" className="py-16 text-center text-[#6B6B6B]">
-                    <div className="w-12 h-12 rounded-full bg-[#FAFAF9] border border-[#E5E5E3] flex items-center justify-center mx-auto mb-3 text-[#8C8C8C]">
-                      <Package className="w-6 h-6 text-[#8C8C8C]" />
-                    </div>
-                    {orders.length === 0 ? (
-                      <>
-                        <p className="text-[15px] font-semibold text-[#141414]">
-                          {loading ? 'Loading Orders...' : 'No Orders Recorded Yet'}
-                        </p>
-                        <p className="text-[12px] text-[#6B6B6B] mt-1 max-w-sm mx-auto">
-                          New orders placed online will appear here in real time from Supabase.
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-[15px] font-semibold text-[#141414]">No Matching Orders</p>
-                        <p className="text-[12px] text-[#6B6B6B] mt-1 max-w-sm mx-auto">
-                          No orders match your search query or filters.
-                        </p>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Order Details Drawer */}
-      {selectedOrder && (
-        <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 flex justify-end animate-fade-in">
-          <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col border-l border-[#E5E5E3]">
-            {/* Drawer Header */}
-            <div className="p-5 border-b border-[#E5E5E3] flex items-center justify-between">
+          {filteredOrders.length > 0 && (
+            <div className="oo-foot">
+              <span>
+                {pageStart + 1}–{pageStart + pageOrders.length} of {filteredOrders.length} orders
+              </span>
               <div>
-                <span className="text-[11px] uppercase tracking-wider text-[#6B6B6B] font-semibold">
-                  Order Details
-                </span>
-                <h3 className="text-[18px] font-semibold text-[#141414] font-mono">
-                  {selectedOrder.order_number || selectedOrder.orderId}
-                </h3>
+                <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} aria-label="Previous page">
+                  <ChevronLeft size={14} />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .slice(Math.max(0, currentPage - 3), currentPage + 2)
+                  .map((n) => (
+                    <button key={n} type="button" aria-current={n === currentPage ? 'page' : undefined} onClick={() => setPage(n)}>
+                      {n}
+                    </button>
+                  ))}
+                <button type="button" disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)} aria-label="Next page">
+                  <ChevronRight size={14} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => onSelectOrder(null)}
-                className="w-8 h-8 rounded-full hover:bg-[#FAFAF9] flex items-center justify-center text-[#6B6B6B] hover:text-[#141414] cursor-pointer"
-                aria-label="Close details"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="oo-size">
+                <span>Rows per page</span>
+                <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Rows per page">
+                  {[10, 25, 50, 100].map((n) => <option key={n}>{n}</option>)}
+                </select>
+              </div>
             </div>
+          )}
+        </section>
 
-            {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-6">
-              {actionError && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-[6px] text-[12px] text-red-800 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{actionError}</span>
-                </div>
+        {order && (
+          <aside className="oo-card oo-panel" aria-label="Order details">
+            <header>
+              <div>
+                <b>{numberOf(order)}</b>
+                <small>{formatDate(order.createdAt)}</small>
+              </div>
+              <StatusBadge status={status} />
+              <button type="button" className="oo-close" onClick={() => onSelectOrder(null)} aria-label="Close order details">
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="oo-panel-body">
+              {message?.key === selectedKey && (
+                <div className={`oo-msg ${message.bad ? 'is-bad' : 'is-good'}`} role="status">{message.text}</div>
               )}
 
-              {actionSuccess && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-[6px] text-[12px] text-emerald-800 flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{actionSuccess}</span>
+              <div>
+                <ol className="oo-steps">
+                  {orderSteps(order).map((step) => (
+                    <li key={step.name} className={step.bad ? 'is-bad' : step.done ? 'is-done' : ''}>
+                      {step.name}
+                      {step.at && <small>{formatDate(step.at, false)}</small>}
+                    </li>
+                  ))}
+                </ol>
+                {order.cancelled_reason && <p className="oo-step-note">Reason: {order.cancelled_reason}</p>}
+              </div>
+
+              {refundStatus === 'FAILED' && (
+                <div className="oo-msg is-bad">
+                  <b>Razorpay refund failed.</b> The customer has not got the money back.
+                  {order.refund_failure_reason && ` Razorpay said: ${order.refund_failure_reason}`}
                 </div>
               )}
+              {refundStatus === 'PENDING' && (
+                <div className="oo-msg is-wait"><b>Refund started.</b> Waiting for Razorpay to confirm.</div>
+              )}
+              {refundStatus === 'PROCESSED' && (
+                <div className="oo-msg is-good"><b>{money(order.refund_amount || order.total)} refunded</b> through Razorpay.</div>
+              )}
 
-              {/* Fulfillment & Payment Status Summary */}
-              <div className="p-4 bg-[#FAFAF9] border border-[#E5E5E3] rounded-[6px] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] uppercase tracking-wider text-[#6B6B6B] block mb-1">
-                      Fulfillment Status
-                    </span>
-                    {getFulfillmentBadge(selectedCurrStatus)}
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[11px] uppercase tracking-wider text-[#6B6B6B] block mb-1">
-                      Payment & Refund Status
-                    </span>
-                    {getPaymentBadge(selectedPaymentStatus, selectedRefundStatus)}
-                  </div>
-                </div>
-
-                {/* Strict Progression Bar: CONFIRMED -> PACKED -> SHIPPED -> DELIVERED */}
-                {selectedPaymentStatus === 'PAID' &&
-                  !['CANCELLED', 'RETURNED', 'DELIVERED'].includes(selectedCurrStatus) && (
-                    <div className="pt-2 border-t border-[#E5E5E3] space-y-2.5">
-                      <div className="flex items-center justify-between text-[11px] text-[#6B6B6B]">
-                        <span>Progression: CONFIRMED → PACKED → SHIPPED → DELIVERED</span>
-                      </div>
-
-                      <input
-                        type="text"
-                        placeholder="Optional status note (recorded in history)..."
-                        value={statusNoteInput}
-                        onChange={(e) => setStatusNoteInput(e.target.value)}
-                        className="w-full px-3 py-1.5 text-[12px] bg-white border border-[#E5E5E3] rounded-[4px] text-[#141414] focus:outline-none focus:border-[#141414]"
-                      />
-
-                      <div className="grid grid-cols-3 gap-2">
-                        {['PACKED', 'SHIPPED', 'DELIVERED'].map((stage) => {
-                          const isAllowed = nextFulfillment === stage;
-                          return (
-                            <button
-                              key={stage}
-                              type="button"
-                              disabled={!isAllowed || actionBusy}
-                              onClick={() => handleAdvanceStatus(selectedOrder, stage)}
-                              className={`py-2 px-2 text-[11px] font-semibold rounded-[4px] border transition-colors ${
-                                isAllowed
-                                  ? 'bg-[#141414] text-white border-[#141414] hover:bg-black cursor-pointer'
-                                  : 'bg-white text-[#9CA3AF] border-[#E5E5E3] cursor-not-allowed opacity-60'
-                              }`}
-                            >
-                              Mark {stage.charAt(0) + stage.slice(1).toLowerCase()}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                {/* Shipment & Courier Tracking Editor */}
-                {['PACKED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED'].includes(selectedCurrStatus) && (
-                  <div className="pt-3 border-t border-[#E5E5E3] space-y-2">
-                    <span className="text-[12px] font-semibold text-[#141414] block">
-                      Shipment & Tracking Details
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        placeholder="Courier partner (e.g. ST Courier)"
-                        value={courierNameInput}
-                        onChange={(e) => setCourierNameInput(e.target.value)}
-                        disabled={selectedCurrStatus === 'DELIVERED'}
-                        className="px-2.5 py-1.5 text-[12px] bg-white border border-[#E5E5E3] rounded-[4px] text-[#141414] disabled:bg-[#FAFAF9]"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Tracking number / AWB"
-                        value={trackingNumberInput}
-                        onChange={(e) => setTrackingNumberInput(e.target.value)}
-                        disabled={selectedCurrStatus === 'DELIVERED'}
-                        className="px-2.5 py-1.5 text-[12px] bg-white border border-[#E5E5E3] rounded-[4px] text-[#141414] font-mono disabled:bg-[#FAFAF9]"
-                      />
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="url"
-                        placeholder="Tracking URL (https://...)"
-                        value={trackingUrlInput}
-                        onChange={(e) => setTrackingUrlInput(e.target.value)}
-                        disabled={selectedCurrStatus === 'DELIVERED'}
-                        className="flex-1 px-2.5 py-1.5 text-[12px] bg-white border border-[#E5E5E3] rounded-[4px] text-[#141414] disabled:bg-[#FAFAF9]"
-                      />
-                      {['PACKED', 'READY_FOR_PICKUP', 'SHIPPED'].includes(selectedCurrStatus) && (
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={handleSaveTracking}
-                          className="px-3 py-1.5 text-[11px] font-semibold border border-[#141414] text-[#141414] hover:bg-[#141414] hover:text-white rounded-[4px] transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          Save Tracking
-                        </button>
-                      )}
-                    </div>
-                  </div>
+              <div className="oo-who">
+                <b>{order.contact?.name || 'Customer'}</b>
+                {order.contact?.phone && (
+                  <p>
+                    {order.contact.phone}
+                    <button type="button" onClick={() => navigator.clipboard?.writeText(order.contact.phone)} title="Copy phone number" aria-label="Copy phone number">
+                      <Copy size={12} />
+                    </button>
+                  </p>
                 )}
+                {order.contact?.email && <p>{order.contact.email}</p>}
+                <p>{deliveryLine(order)}</p>
               </div>
 
-              {/* Customer Contact & Delivery Address */}
-              <div className="space-y-3">
-                <h4 className="text-[13px] font-semibold text-[#141414]">Customer & Delivery</h4>
-                <div className="border border-[#E5E5E3] rounded-[6px] p-3.5 space-y-2 text-[13px]">
-                  <div className="font-semibold text-[#141414]">{selectedOrder.contact?.name || 'Customer'}</div>
-                  <div className="flex items-center gap-2 text-[#6B6B6B]">
-                    <Phone className="w-3.5 h-3.5 text-[#141414]" />
-                    <span>{selectedOrder.contact?.phone || '—'}</span>
-                  </div>
-                  {selectedOrder.contact?.email && (
-                    <div className="flex items-center gap-2 text-[#6B6B6B]">
-                      <Mail className="w-3.5 h-3.5 text-[#141414]" />
-                      <span>{selectedOrder.contact.email}</span>
+              {hasShipment && (
+                <div>
+                  <h3>
+                    Shipment
+                    {status !== 'DELIVERED' && !editingTracking && (
+                      <button
+                        type="button"
+                        className="oo-link"
+                        onClick={() => {
+                          setTracking(trackingOf(order));
+                          setEditingTracking(true);
+                        }}
+                      >
+                        {order.tracking_number ? 'Edit' : 'Add tracking'}
+                      </button>
+                    )}
+                  </h3>
+                  {editingTracking && status !== 'DELIVERED' ? (
+                    <div className="grid gap-2">
+                      <TrackingFields tracking={tracking} onChange={setTracking} />
+                      <div className="oo-pair">
+                        <button type="button" className="oo-btn" onClick={() => setEditingTracking(false)}>Back</button>
+                        <button type="button" className="oo-btn is-main" disabled={busy} onClick={() => saveTracking(order)}>Save tracking</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="oo-who">
+                      <p>
+                        {[order.courier_name, order.tracking_number].filter(Boolean).join(' · ') || 'No tracking added yet'}
+                      </p>
+                      {/^https?:\/\//i.test(order.tracking_url || '') && (
+                        <a className="oo-link" href={order.tracking_url} target="_blank" rel="noopener noreferrer">Open courier tracking</a>
+                      )}
                     </div>
                   )}
-                  <div className="flex items-start gap-2 text-[#6B6B6B]">
-                    <MapPin className="w-3.5 h-3.5 text-[#141414] shrink-0 mt-0.5" />
-                    <span>{formatDeliveryLine(selectedOrder.delivery, selectedOrder.shipping_address)}</span>
-                  </div>
                 </div>
+              )}
+
+              <div>
+                <h3>Items ({order.items?.length || 0})</h3>
+                {(order.items || []).map((item, i) => (
+                  <div key={item.id || i} className="oo-item">
+                    <ItemThumb item={item} imageFor={imageFor} />
+                    <div>
+                      <b title={item.name}>{item.name}</b>
+                      <span>
+                        {item.selected_model && <mark>{item.selected_model}</mark>}
+                        {item.color}
+                        {item.quantity > 1 && <span>{money(item.unit_price)} each</span>}
+                      </span>
+                      {item.custom_image_path &&
+                        (item.custom_image_url ? (
+                          <a className="oo-link" href={item.custom_image_url} target="_blank" rel="noopener noreferrer">Open photo to print</a>
+                        ) : (
+                          <span>Photo to print is unavailable. Refresh and try again.</span>
+                        ))}
+                      {item.is_combo && <CompactComboComponentList components={item.combo_components} quantity={item.quantity} />}
+                    </div>
+                    <p>
+                      <small>Qty: {item.quantity}</small>
+                      <b>{money(item.line_total)}</b>
+                    </p>
+                  </div>
+                ))}
               </div>
 
-              {/* Items List */}
-              <div className="space-y-3">
-                <h4 className="text-[13px] font-semibold text-[#141414]">
-                  Ordered Items ({selectedOrder.items?.length || 0})
-                </h4>
-                <div className="divide-y divide-[#E5E5E3] border border-[#E5E5E3] rounded-[6px] overflow-hidden">
-                  {(selectedOrder.items || []).map((it, idx) => (
-                    <div key={it.id || idx} className="p-3 bg-white space-y-1.5">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[13px] font-semibold text-[#141414] truncate">{it.name}</div>
-                          <div className="text-[11px] text-[#6B6B6B] flex flex-wrap gap-x-2">
-                            {it.product_type && (
-                              <span className="uppercase font-medium">{it.product_type}</span>
-                            )}
-                            {it.selected_model && it.selected_model.toLowerCase() !== 'universal' && (
-                              <span>Model: {it.selected_model}</span>
-                            )}
-                            {it.color && <span className="text-[#B0521F]">Colour: {it.color}</span>}
-                          </div>
-                          <div className="text-[12px] text-[#6B6B6B] mt-0.5">
-                            Qty: {it.quantity} × {formatINR(it.unit_price ?? it.price)}
-                          </div>
-                        </div>
-                        <div className="text-[13px] font-semibold text-[#141414] tabular-nums">
-                          {formatINR(it.line_total ?? (it.price || 0) * (it.quantity || 1))}
-                        </div>
-                      </div>
+              <div className="oo-totals">
+                <p>Subtotal <span>{money(order.subtotal || order.total)}</span></p>
+                <p>Shipping <span>{order.shippingFee > 0 ? money(order.shippingFee) : 'Free'}</span></p>
+                {order.discount_amount > 0 && (
+                  <p className="is-off">Discount <span>− {money(order.discount_amount)}</span></p>
+                )}
+                <p className="is-total">
+                  {['PAID', 'REFUNDED'].includes(paymentOf(order)) ? 'Total paid' : 'Total'} <span>{money(order.total)}</span>
+                </p>
+              </div>
 
-                      {it.custom_image_path && (
-                        <div className="flex items-center gap-3 pt-1">
-                          {it.custom_image_url ? (
-                            <a href={it.custom_image_url} target="_blank" rel="noopener noreferrer" className="shrink-0">
-                              <img
-                                src={it.custom_image_url}
-                                alt="Customer photo to print"
-                                className="w-16 h-28 object-cover rounded-[6px] border border-[#E5E5E3] bg-[#FAFAF9]"
-                              />
-                            </a>
-                          ) : (
-                            <div className="w-16 h-28 rounded-[6px] border border-dashed border-[#E5E5E3] flex items-center justify-center text-[10px] text-[#6B6B6B] text-center px-1">
-                              Photo unavailable
-                            </div>
-                          )}
-                          <div className="text-[12px] text-[#6B6B6B] space-y-1">
-                            <div className="font-semibold text-[#141414]">Photo to print</div>
-                            <div>Already cropped to the case shape the customer saw.</div>
-                            {it.custom_image_url && (
-                              <a
-                                href={it.custom_image_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                download
-                                className="inline-block text-[#B0521F] font-semibold hover:underline"
-                              >
-                                Open / download full size
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      )}
+              <details className="oo-more">
+                <summary>Payment details</summary>
+                <div>
+                  <p>Status: {paymentOf(order)}{order.payment_method ? ` (${order.payment_method})` : ''}</p>
+                  {(order.razorpay_payment_id || order.payment_reference) && (
+                    <p>Payment ID: {order.razorpay_payment_id || order.payment_reference}</p>
+                  )}
+                  {order.razorpay_order_id && <p>Razorpay order: {order.razorpay_order_id}</p>}
+                  {refundStatus !== 'NONE' && (
+                    <p>
+                      Refund: {refundStatus}
+                      {order.refund_amount > 0 && `, ${money(order.refund_amount)}`}
+                      {order.refund_id && `, ${order.refund_id}`}
+                    </p>
+                  )}
+                </div>
+              </details>
 
-                      {it.is_combo && Array.isArray(it.combo_components || it.components) &&
-                        (it.combo_components || it.components).length > 0 && (
-                          <CompactComboComponentList
-                            components={it.combo_components || it.components}
-                            quantity={it.quantity}
-                          />
-                        )}
+              <details className="oo-more">
+                <summary>Status history ({history.length})</summary>
+                <div>
+                  {history.length === 0 && <p>Nothing recorded yet.</p>}
+                  {history.map((h, i) => (
+                    <div key={h.id || i}>
+                      <b>{h.from_status && h.from_status !== h.to_status ? `${h.from_status} → ${h.to_status}` : h.to_status}</b>
+                      {h.note && <p>{h.note}</p>}
+                      {h.tracking_number && <p>Tracking: {[h.courier_name, h.tracking_number].filter(Boolean).join(' ')}</p>}
+                      <p>{[formatDate(h.created_at), h.changed_by_email || h.actor_type || 'SYSTEM'].filter(Boolean).join(' · ')}</p>
                     </div>
                   ))}
                 </div>
-              </div>
-
-              {/* Order Financials & Payment Info */}
-              <div className="border border-[#E5E5E3] rounded-[6px] p-4 space-y-2 bg-[#FAFAF9] text-[13px]">
-                <div className="flex items-center gap-2 font-semibold text-[#141414] pb-1">
-                  <CreditCard className="w-4 h-4 text-[#B0521F]" />
-                  <span>Payment & Refund Ledger</span>
-                </div>
-                <div className="flex justify-between text-[#6B6B6B]">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums font-medium text-[#141414]">
-                    {formatINR(selectedOrder.subtotal || selectedOrder.total)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-[#6B6B6B]">
-                  <span>Shipping Fee</span>
-                  <span className="tabular-nums font-medium text-[#141414]">
-                    {formatINR(selectedOrder.shippingFee || 0)}
-                  </span>
-                </div>
-                <div className="pt-2 border-t border-[#E5E5E3] flex justify-between text-[15px] font-semibold text-[#141414]">
-                  <span>Grand Total</span>
-                  <span className="tabular-nums">{formatINR(selectedOrder.total)}</span>
-                </div>
-                <div className="pt-2 border-t border-[#E5E5E3] text-[12px] space-y-1 text-[#6B6B6B]">
-                  <div>
-                    Payment Status:{' '}
-                    <strong className="text-[#141414]">{selectedPaymentStatus}</strong>
-                    {selectedOrder.payment_method ? ` (${selectedOrder.payment_method})` : ''}
-                  </div>
-                  {selectedOrder.razorpay_order_id && (
-                    <div className="font-mono text-[11px]">
-                      Razorpay Order: {selectedOrder.razorpay_order_id}
-                    </div>
-                  )}
-                  {(selectedOrder.razorpay_payment_id || selectedOrder.payment_reference) && (
-                    <div className="font-mono text-[11px]">
-                      Payment Ref: {selectedOrder.razorpay_payment_id || selectedOrder.payment_reference}
-                    </div>
-                  )}
-                  {selectedRefundStatus !== 'NONE' && (
-                    <div className="pt-1 text-[12px] text-[#141414]">
-                      Refund: <strong>{selectedRefundStatus}</strong>
-                      {selectedOrder.refund_amount > 0 && ` • ${formatINR(selectedOrder.refund_amount)}`}
-                      {selectedOrder.refund_id && (
-                        <span className="font-mono text-[11px] block text-[#6B6B6B]">
-                          Refund ID: {selectedOrder.refund_id}
-                        </span>
-                      )}
-                      {selectedOrder.refund_failure_reason && (
-                        <span className="block text-red-700 text-[11px]">
-                          Failure: {selectedOrder.refund_failure_reason}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Cancellation & Razorpay Refund Actions */}
-              <div className="border border-[#E5E5E3] rounded-[6px] p-4 space-y-3 bg-white">
-                <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141414]">
-                  <RotateCcw className="w-4 h-4 text-[#B0521F]" />
-                  <span>Cancellation & Razorpay Refund</span>
-                </div>
-
-                {canCancelSelected && (
-                  <div className="space-y-2.5">
-                    <p className="text-[12px] text-[#6B6B6B]">
-                      {selectedPaymentStatus === 'PAID'
-                        ? 'Cancelling this paid pre-shipped order atomically restores deducted product and combo snapshot stock. You can initiate the Razorpay refund immediately or afterwards.'
-                        : 'Pending or unpaid orders cancel safely without altering product inventory.'}
-                    </p>
-                    <input
-                      type="text"
-                      placeholder="Cancellation reason (required for audit log)"
-                      value={cancelReasonInput}
-                      onChange={(e) => setCancelReasonInput(e.target.value)}
-                      className="w-full px-3 py-1.5 text-[12px] bg-[#FAFAF9] border border-[#E5E5E3] rounded-[4px] text-[#141414] focus:outline-none focus:border-[#141414]"
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() => handleCancelOrder({ initiateRefund: false })}
-                        className="px-3.5 py-2 text-[12px] font-semibold rounded-[4px] border border-red-300 bg-red-50 text-red-800 hover:bg-red-100 transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        Cancel Order
-                      </button>
-                      {selectedPaymentStatus === 'PAID' && (
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() => handleCancelOrder({ initiateRefund: true })}
-                          className="px-3.5 py-2 text-[12px] font-semibold rounded-[4px] bg-[#141414] text-white hover:bg-black transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          Cancel, Restock & Refund via Razorpay
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {['SHIPPED', 'DELIVERED'].includes(selectedCurrStatus) && (
-                  <p className="text-[12px] text-[#6B6B6B]">
-                    Order is <strong>{selectedCurrStatus}</strong>. Ordinary cancellation is blocked once an order leaves for delivery.
-                  </p>
-                )}
-
-                {['CANCELLED', 'RETURNED'].includes(selectedCurrStatus) && (
-                  <div className="space-y-2 text-[12px]">
-                    {selectedCurrStatus === 'RETURNED' ? (
-                      <p className="text-red-700 font-medium">
-                        Order returned. Stock for returned items is added back when the order is marked Returned.
-                      </p>
-                    ) : (
-                      <p className="text-red-700 font-medium">
-                        Order cancelled
-                        {selectedOrder.cancelled_reason ? `: "${selectedOrder.cancelled_reason}"` : '.'}
-                      </p>
-                    )}
-                    {canRefundSelected && (
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={handleRefundClick}
-                        className="px-4 py-2 text-[12px] font-semibold rounded-[4px] bg-[#141414] text-white hover:bg-black transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        Initiate Full Razorpay Refund ({formatINR(selectedOrder.total)})
-                      </button>
-                    )}
-                    {selectedRefundStatus === 'PENDING' && (
-                      <p className="text-amber-800 bg-amber-50 border border-amber-200 rounded-[4px] px-3 py-2">
-                        Refund {selectedOrder.refund_id || ''} is pending confirmation from Razorpay webhooks. Duplicate refund initiation is blocked.
-                      </p>
-                    )}
-                    {selectedRefundStatus === 'PROCESSED' && (
-                      <p className="text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[4px] px-3 py-2">
-                        Full Razorpay refund ({selectedOrder.refund_id}) has been processed.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Status History Timeline */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141414]">
-                  <History className="w-4 h-4 text-[#B0521F]" />
-                  <span>Status History</span>
-                </div>
-                {Array.isArray(selectedOrder.status_history) && selectedOrder.status_history.length > 0 ? (
-                  <div className="border border-[#E5E5E3] rounded-[6px] divide-y divide-[#E5E5E3]">
-                    {selectedOrder.status_history.map((entry, idx) => (
-                      <div key={entry.id || idx} className="p-3 text-[12px] space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#141414]">
-                            {entry.from_status ? `${entry.from_status} → ${entry.to_status}` : entry.to_status}
-                          </span>
-                          <span className="text-[11px] text-[#6B6B6B]">
-                            {entry.created_at
-                              ? new Date(entry.created_at).toLocaleString('en-IN')
-                              : ''}
-                          </span>
-                        </div>
-                        {entry.note && <p className="text-[#6B6B6B]">{entry.note}</p>}
-                        <div className="text-[11px] text-[#6B6B6B] flex flex-wrap gap-x-3">
-                          <span>Source: {entry.actor_type || 'SYSTEM'}</span>
-                          {entry.changed_by_email && <span>By: {entry.changed_by_email}</span>}
-                          {entry.tracking_number && (
-                            <span className="font-mono">
-                              Tracking: {entry.courier_name ? `${entry.courier_name} ` : ''}
-                              {entry.tracking_number}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-[12px] text-[#6B6B6B]">
-                    No transition history recorded yet.
-                  </p>
-                )}
-              </div>
-
-              {selectedOrder.tracking_url && (
-                <a
-                  href={selectedOrder.tracking_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-blue-700 hover:underline"
-                >
-                  <span>Open Carrier Tracking</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
+              </details>
             </div>
+
+            {(next || canCancel || canRefund) && (
+              <footer>
+                {next && next !== 'SHIPPED' && (
+                  <input
+                    className="oo-input"
+                    aria-label="Note for the history"
+                    placeholder="Note for the history (optional)"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                )}
+                {next && (
+                  <button type="button" className="oo-btn is-main is-wide" disabled={busy} onClick={() => goNext(order)}>
+                    {NEXT_STEP_LABELS[next]}
+                  </button>
+                )}
+                {canRefund && (
+                  <button type="button" className="oo-btn is-main is-wide" disabled={busy} onClick={() => openDialog('refund', order)}>
+                    {refundStatus === 'FAILED' ? 'Try refund again' : 'Refund'} {money(order.total)}
+                  </button>
+                )}
+                {canCancel && (
+                  <button type="button" className={`oo-btn is-danger ${next ? '' : 'is-wide'}`} disabled={busy} onClick={() => openDialog('cancel', order)}>
+                    Cancel{next ? '' : ' order'}
+                  </button>
+                )}
+              </footer>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {menu && (
+        <>
+          <div className="oo-veil" onClick={() => setMenu(null)} />
+          <div className="oo-menu" style={menu.style}>
+            <button type="button" onClick={() => setMenu(null)}>View details</button>
+            {nextOf(menu.order) && (
+              <button type="button" className="is-next" disabled={busy} onClick={() => goNext(menu.order)}>
+                {NEXT_STEP_LABELS[nextOf(menu.order)]}
+              </button>
+            )}
+            {canRefundOrder(menu.order) && (
+              <button type="button" className="is-next" disabled={busy} onClick={() => openDialog('refund', menu.order)}>Refund</button>
+            )}
+            {canCancelOrderInAdmin(statusOf(menu.order)) && (
+              <button type="button" className="is-danger" disabled={busy} onClick={() => openDialog('cancel', menu.order)}>Cancel order</button>
+            )}
           </div>
-        </div>
+        </>
+      )}
+
+      {dialog?.type === 'ship' && (
+        <Dialog title={`Ship ${numberOf(dialog.order)}`} onClose={() => !busy && setDialog(null)}>
+          <TrackingFields tracking={tracking} onChange={setTracking} />
+          <input
+            className="oo-input"
+            aria-label="Note for the history"
+            placeholder="Note for the history (optional)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <footer>
+            <button type="button" className="oo-btn" disabled={busy} onClick={() => setDialog(null)}>Back</button>
+            <button type="button" className="oo-btn is-main" disabled={busy} onClick={() => moveTo(dialog.order, 'SHIPPED', tracking)}>
+              {busy ? 'Saving...' : 'Mark as shipped'}
+            </button>
+          </footer>
+        </Dialog>
+      )}
+
+      {dialog?.type === 'cancel' && (
+        <Dialog title={`Cancel ${numberOf(dialog.order)}?`} onClose={() => !busy && setDialog(null)}>
+          <p>
+            {paymentOf(dialog.order) === 'PAID'
+              ? 'The items go back into stock. You can refund the customer now or later.'
+              : 'This order is not paid, so stock does not change.'}
+          </p>
+          <label>
+            Reason
+            <select className="oo-input" value={reason} onChange={(e) => setReason(e.target.value)}>
+              {[...CANCEL_REASONS, 'Other'].map((r) => <option key={r}>{r}</option>)}
+            </select>
+          </label>
+          {reason === 'Other' && (
+            <input className="oo-input" aria-label="Other reason" placeholder="Write the reason" value={otherReason} onChange={(e) => setOtherReason(e.target.value)} />
+          )}
+          <footer>
+            <button type="button" className="oo-btn" disabled={busy} onClick={() => setDialog(null)}>Keep order</button>
+            <button type="button" className="oo-btn is-danger" disabled={busy} onClick={() => cancel(dialog.order, false)}>
+              {paymentOf(dialog.order) === 'PAID' ? 'Cancel order only' : 'Cancel order'}
+            </button>
+            {paymentOf(dialog.order) === 'PAID' && (
+              <button type="button" className="oo-btn is-main" disabled={busy} onClick={() => cancel(dialog.order, true)}>
+                {busy ? 'Working...' : `Cancel and refund ${money(dialog.order.total)}`}
+              </button>
+            )}
+          </footer>
+        </Dialog>
+      )}
+
+      {dialog?.type === 'refund' && (
+        <Dialog title={`Refund ${numberOf(dialog.order)}?`} onClose={() => !busy && setDialog(null)}>
+          <p>{money(dialog.order.total)} goes back to {dialog.order.contact?.name || 'the customer'} through Razorpay.</p>
+          <footer>
+            <button type="button" className="oo-btn" disabled={busy} onClick={() => setDialog(null)}>Back</button>
+            <button type="button" className="oo-btn is-main" disabled={busy} onClick={() => refund(dialog.order)}>
+              {busy ? 'Working...' : `Refund ${money(dialog.order.total)}`}
+            </button>
+          </footer>
+        </Dialog>
       )}
     </div>
   );

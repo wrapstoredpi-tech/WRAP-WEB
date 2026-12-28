@@ -380,7 +380,11 @@ export function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAF9] flex flex-col font-sans">
+    <div
+      className={`flex flex-col font-sans ${
+        activeTab === 'orders' ? 'h-dvh min-h-[640px] bg-[#f4f5f7]' : 'min-h-screen bg-[#FAFAF9]'
+      }`}
+    >
       {/* Admin Navigation & User Top Bar */}
       <AdminHeader
         activeTab={activeTab}
@@ -388,6 +392,9 @@ export function AdminPage() {
         onLogout={handleLogout}
         adminEmail={adminUser.email}
         adminUser={adminUser}
+        fullWidth={activeTab === 'orders'}
+        onRefresh={activeTab === 'orders' ? fetchSupabaseOrders : undefined}
+        refreshing={ordersLoading}
         onOpenNewOrders={(opened) => {
           // One new order opens straight away; several show the list, newest first
           setSelectedOrder((opened.length === 1 && orders.find((o) => o.id === opened[0].id)) || null);
@@ -396,7 +403,11 @@ export function AdminPage() {
       />
 
       {/* Main Workspace Area */}
-      <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main
+        className={`flex-1 w-full mx-auto ${
+          activeTab === 'orders' ? 'min-h-0 px-3 sm:px-5 py-3.5' : 'max-w-[1400px] px-4 sm:px-6 py-6 sm:py-8'
+        }`}
+      >
         {activeTab === 'overview' && (
           <AdminOverviewTab
             orders={orders}
@@ -414,7 +425,7 @@ export function AdminPage() {
             orders={orders}
             loading={ordersLoading}
             error={ordersError}
-            onRefresh={fetchSupabaseOrders}
+            products={products}
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onUpdateOrderTracking={handleUpdateOrderTracking}
             onCancelOrder={handleCancelOrder}

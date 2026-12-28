@@ -60,7 +60,7 @@ export function filterAdminOrders(
   }
 
   if (dateFrom) {
-    const startMs = new Date(`${dateFrom}T00:00:00.000Z`).getTime();
+    const startMs = new Date(`${dateFrom}T00:00:00.000`).getTime();
     if (!Number.isNaN(startMs)) {
       result = result.filter((o) => {
         const createdMs = new Date(o.createdAt || o.created_at || 0).getTime();
@@ -70,7 +70,7 @@ export function filterAdminOrders(
   }
 
   if (dateTo) {
-    const endMs = new Date(`${dateTo}T23:59:59.999Z`).getTime();
+    const endMs = new Date(`${dateTo}T23:59:59.999`).getTime();
     if (!Number.isNaN(endMs)) {
       result = result.filter((o) => {
         const createdMs = new Date(o.createdAt || o.created_at || 0).getTime();
