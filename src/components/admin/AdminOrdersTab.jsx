@@ -119,13 +119,14 @@ function deliveryLine(order) {
   return [d?.address, d?.city, d?.state, d?.pincode].filter(Boolean).join(', ') || 'No address';
 }
 
-function Dialog({ title, onClose, children }) {
+// Same shape as the POS modals: title and close button, body, buttons in a footer
+function Dialog({ title, danger = false, onClose, footer, children }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
     const before = document.activeElement;
-    ref.current?.querySelector('input, select, button')?.focus();
+    ref.current?.querySelector('.oo-modal-body :is(input, select)')?.focus();
     const onKey = (e) => e.key === 'Escape' && closeRef.current();
     document.addEventListener('keydown', onKey);
     return () => {
@@ -136,28 +137,45 @@ function Dialog({ title, onClose, children }) {
   return (
     <div className="oo-veil is-dark" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="oo-modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <h2>{title}</h2>
-        {children}
+        <header>
+          <h2 className={danger ? 'is-danger' : ''}>{title}</h2>
+          <button type="button" className="oo-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </header>
+        <div className="oo-modal-body">{children}</div>
+        <footer>{footer}</footer>
       </div>
     </div>
   );
 }
 
-function TrackingFields({ tracking, onChange }) {
-  const set = (key) => (e) => onChange({ ...tracking, [key]: e.target.value });
+function Field({ label, required = false, children }) {
   return (
-    <>
-      <div className="oo-pair">
-        <input className="oo-input" aria-label="Courier" placeholder="Courier" value={tracking.courierName} onChange={set('courierName')} />
-        <input className="oo-input" aria-label="Tracking number" placeholder="Tracking number" value={tracking.trackingNumber} onChange={set('trackingNumber')} />
-      </div>
-      <input className="oo-input" type="url" aria-label="Tracking link" placeholder="Tracking link (https://...)" value={tracking.trackingUrl} onChange={set('trackingUrl')} />
-    </>
+    <label className="oo-field">
+      <span>
+        {label}
+        {required && <i aria-hidden="true">*</i>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+// Same couriers as the POS ship dialog. A courier saved earlier under another name stays selectable.
+const COURIERS = ['Delhivery', 'BlueDart', 'DTDC', 'Shadowfax', 'XpressBees', 'India Post', 'Ekart', 'ST Courier', 'Other'];
+
+function CourierSelect({ value, onChange }) {
+  const options = value && !COURIERS.includes(value) ? [value, ...COURIERS] : COURIERS;
+  return (
+    <select className="oo-input" value={value || COURIERS[0]} onChange={(e) => onChange(e.target.value)}>
+      {options.map((c) => <option key={c}>{c}</option>)}
+    </select>
   );
 }
 
 const trackingOf = (order) => ({
-  courierName: order?.courier_name || order?.courier_partner || '',
+  courierName: order?.courier_name || order?.courier_partner || COURIERS[0],
   trackingNumber: order?.tracking_number || '',
   trackingUrl: order?.tracking_url || '',
 });
@@ -274,10 +292,12 @@ export function AdminOrdersTab({
       return { text: 'Tracking saved.' };
     });
 
+  const chosenReason = (fallback) => otherReason.trim() || (reason !== 'Other' && reason) || fallback;
+
   const cancel = (order, initiateRefund) =>
     run(order, async (id) => {
       const res = await onCancelOrder(id, {
-        reason: (reason === 'Other' ? otherReason.trim() : reason) || 'Cancelled by store admin',
+        reason: chosenReason('Cancelled by store admin'),
         initiateRefund,
       });
       const done = `Order cancelled${res?.stockRestored ? ' and stock restored' : ''}`;
@@ -289,20 +309,15 @@ export function AdminOrdersTab({
 
   const refund = (order) =>
     run(order, async (id) => {
-      const res = await onInitiateRefund(id, {
-        reason:
-          statusOf(order) === 'RETURNED'
-            ? 'Customer refund for returned order'
-            : order.cancelled_reason || 'Customer refund for cancelled order',
-      });
+      const res = await onInitiateRefund(id, { reason: chosenReason('Customer refund') });
       return { text: `Refund ${res.refundId} is ${res.refundStatus} (${money(res.refundAmount)}).` };
     });
 
   const openDialog = (type, order) => {
     setMenu(null);
     if (type === 'ship') setTracking(trackingOf(order));
-    if (type === 'cancel') {
-      setReason(CANCEL_REASONS[0]);
+    if (type === 'cancel' || type === 'refund') {
+      setReason(type === 'refund' && order.cancelled_reason && CANCEL_REASONS.includes(order.cancelled_reason) ? order.cancelled_reason : CANCEL_REASONS[0]);
       setOtherReason('');
     }
     setDialog({ type, order });
@@ -595,7 +610,15 @@ export function AdminOrdersTab({
                   </h3>
                   {editingTracking && status !== 'DELIVERED' ? (
                     <div className="grid gap-2">
-                      <TrackingFields tracking={tracking} onChange={setTracking} />
+                      <Field label="Courier Partner">
+                        <CourierSelect value={tracking.courierName} onChange={(courierName) => setTracking({ ...tracking, courierName })} />
+                      </Field>
+                      <Field label="AWB / Tracking Number">
+                        <input className="oo-input" value={tracking.trackingNumber} onChange={(e) => setTracking({ ...tracking, trackingNumber: e.target.value })} />
+                      </Field>
+                      <Field label="Tracking link (optional)">
+                        <input className="oo-input" type="url" placeholder="https://..." value={tracking.trackingUrl} onChange={(e) => setTracking({ ...tracking, trackingUrl: e.target.value })} />
+                      </Field>
                       <div className="oo-pair">
                         <button type="button" className="oo-btn" onClick={() => setEditingTracking(false)}>Back</button>
                         <button type="button" className="oo-btn is-main" disabled={busy} onClick={() => saveTracking(order)}>Save tracking</button>
@@ -739,66 +762,121 @@ export function AdminOrdersTab({
         </>
       )}
 
-      {dialog?.type === 'ship' && (
-        <Dialog title={`Ship ${numberOf(dialog.order)}`} onClose={() => !busy && setDialog(null)}>
-          <TrackingFields tracking={tracking} onChange={setTracking} />
-          <input
-            className="oo-input"
-            aria-label="Note for the history"
-            placeholder="Note for the history (optional)"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <footer>
-            <button type="button" className="oo-btn" disabled={busy} onClick={() => setDialog(null)}>Back</button>
-            <button type="button" className="oo-btn is-main" disabled={busy} onClick={() => moveTo(dialog.order, 'SHIPPED', tracking)}>
-              {busy ? 'Saving...' : 'Mark as shipped'}
-            </button>
-          </footer>
-        </Dialog>
-      )}
-
-      {dialog?.type === 'cancel' && (
-        <Dialog title={`Cancel ${numberOf(dialog.order)}?`} onClose={() => !busy && setDialog(null)}>
-          <p>
-            {paymentOf(dialog.order) === 'PAID'
-              ? 'The items go back into stock. You can refund the customer now or later.'
-              : 'This order is not paid, so stock does not change.'}
-          </p>
-          <label>
-            Reason
+      {dialog && (() => {
+        const o = dialog.order;
+        const close = () => !busy && setDialog(null);
+        const paid = paymentOf(o) === 'PAID';
+        const reasonFields = (label) => (
+          <Field label={label} required>
             <select className="oo-input" value={reason} onChange={(e) => setReason(e.target.value)}>
               {[...CANCEL_REASONS, 'Other'].map((r) => <option key={r}>{r}</option>)}
             </select>
-          </label>
-          {reason === 'Other' && (
-            <input className="oo-input" aria-label="Other reason" placeholder="Write the reason" value={otherReason} onChange={(e) => setOtherReason(e.target.value)} />
-          )}
-          <footer>
-            <button type="button" className="oo-btn" disabled={busy} onClick={() => setDialog(null)}>Keep order</button>
-            <button type="button" className="oo-btn is-danger" disabled={busy} onClick={() => cancel(dialog.order, false)}>
-              {paymentOf(dialog.order) === 'PAID' ? 'Cancel order only' : 'Cancel order'}
-            </button>
-            {paymentOf(dialog.order) === 'PAID' && (
-              <button type="button" className="oo-btn is-main" disabled={busy} onClick={() => cancel(dialog.order, true)}>
-                {busy ? 'Working...' : `Cancel and refund ${money(dialog.order.total)}`}
-              </button>
-            )}
-          </footer>
-        </Dialog>
-      )}
+            <input
+              className="oo-input"
+              aria-label={`${label}, in your words`}
+              placeholder="Provide specific reason..."
+              value={otherReason}
+              onChange={(e) => setOtherReason(e.target.value)}
+            />
+          </Field>
+        );
+        const reasonMissing = reason === 'Other' && !otherReason.trim();
+        const customer = (
+          <p className="oo-modal-note">
+            Customer: <b>{o.contact?.name || 'Customer'}</b>
+            {o.contact?.phone && ` · ${o.contact.phone}`}
+          </p>
+        );
 
-      {dialog?.type === 'refund' && (
-        <Dialog title={`Refund ${numberOf(dialog.order)}?`} onClose={() => !busy && setDialog(null)}>
-          <p>{money(dialog.order.total)} goes back to {dialog.order.contact?.name || 'the customer'} through Razorpay.</p>
-          <footer>
-            <button type="button" className="oo-btn" disabled={busy} onClick={() => setDialog(null)}>Back</button>
-            <button type="button" className="oo-btn is-main" disabled={busy} onClick={() => refund(dialog.order)}>
-              {busy ? 'Working...' : `Refund ${money(dialog.order.total)}`}
-            </button>
-          </footer>
-        </Dialog>
-      )}
+        if (dialog.type === 'ship') {
+          return (
+            <Dialog
+              title={`Mark Order #${numberOf(o)} as Shipped`}
+              onClose={close}
+              footer={
+                <>
+                  <button type="button" className="oo-btn" disabled={busy} onClick={close}>Cancel</button>
+                  <button
+                    type="button"
+                    className="oo-btn is-main"
+                    disabled={busy || !tracking.trackingNumber.trim()}
+                    onClick={() => moveTo(o, 'SHIPPED', { ...tracking, trackingNumber: tracking.trackingNumber.trim() })}
+                  >
+                    <Check size={14} /> {busy ? 'Saving...' : 'Confirm Shipment'}
+                  </button>
+                </>
+              }
+            >
+              <Field label="Courier Partner" required>
+                <CourierSelect value={tracking.courierName} onChange={(courierName) => setTracking({ ...tracking, courierName })} />
+              </Field>
+              <Field label="AWB / Tracking Number" required>
+                <input
+                  className="oo-input"
+                  placeholder="Enter tracking or AWB number..."
+                  value={tracking.trackingNumber}
+                  onChange={(e) => setTracking({ ...tracking, trackingNumber: e.target.value })}
+                />
+              </Field>
+              {customer}
+            </Dialog>
+          );
+        }
+
+        if (dialog.type === 'cancel') {
+          return (
+            <Dialog
+              title={`Cancel Order #${numberOf(o)}`}
+              danger
+              onClose={close}
+              footer={
+                <>
+                  <button type="button" className="oo-btn" disabled={busy} onClick={close}>Keep Order</button>
+                  {paid && (
+                    <button type="button" className="oo-btn" disabled={busy || reasonMissing} onClick={() => cancel(o, false)}>
+                      Cancel without refund
+                    </button>
+                  )}
+                  <button type="button" className="oo-btn is-danger-fill" disabled={busy || reasonMissing} onClick={() => cancel(o, paid)}>
+                    <RotateCcw size={14} /> {busy ? 'Working...' : paid ? 'Confirm Cancellation & Refund' : 'Confirm Cancellation'}
+                  </button>
+                </>
+              }
+            >
+              <p>
+                {paid
+                  ? `The items go back into stock and ${money(o.total)} is refunded to the customer through Razorpay. Choose "Cancel without refund" to refund later.`
+                  : 'This order is not paid, so stock does not change and nothing is refunded.'}
+              </p>
+              {reasonFields('Cancellation Reason')}
+              {customer}
+            </Dialog>
+          );
+        }
+
+        return (
+          <Dialog
+            title={`Refund Order #${numberOf(o)}`}
+            danger
+            onClose={close}
+            footer={
+              <>
+                <button type="button" className="oo-btn" disabled={busy} onClick={close}>Keep Order</button>
+                <button type="button" className="oo-btn is-danger-fill" disabled={busy || reasonMissing} onClick={() => refund(o)}>
+                  <RotateCcw size={14} /> {busy ? 'Working...' : 'Refund via Razorpay'}
+                </button>
+              </>
+            }
+          >
+            <p>
+              This refunds the full amount the customer paid ({money(o.total)}) through Razorpay. Stock is not changed here
+              {statusOf(o) === 'RETURNED' ? ': it was added back when the order was marked Returned.' : '.'}
+            </p>
+            {reasonFields('Refund Reason')}
+            {customer}
+          </Dialog>
+        );
+      })()}
     </div>
   );
 }

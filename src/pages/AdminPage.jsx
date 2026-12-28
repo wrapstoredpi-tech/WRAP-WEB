@@ -27,6 +27,22 @@ function isGenuineOrder(ord) {
   return true;
 }
 
+// Order updates come back without the signed links to custom case photos: keep the ones we have
+function keepPhotoLinks(oldOrder, newOrder) {
+  const links = new Map(
+    (oldOrder?.items || []).filter((it) => it.custom_image_url).map((it) => [it.custom_image_path, it.custom_image_url])
+  );
+  if (links.size === 0) return newOrder;
+  return {
+    ...newOrder,
+    items: (newOrder.items || []).map((it) =>
+      it.custom_image_path && !it.custom_image_url && links.has(it.custom_image_path)
+        ? { ...it, custom_image_url: links.get(it.custom_image_path) }
+        : it
+    ),
+  };
+}
+
 export function AdminPage() {
   const { products, refetch } = useProductsContext();
 
@@ -180,22 +196,17 @@ export function AdminPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const realtimeChannelRef = useRef(null);
 
-  const applyServerOrderUpdate = useCallback((updatedOrder) => {
-    if (!updatedOrder?.id) return;
+  const applyServerOrderUpdate = useCallback((serverOrder) => {
+    if (!serverOrder?.id) return;
+    const same = (o) => o && (o.id === serverOrder.id || o.orderId === serverOrder.orderId);
     setOrders((prev) => {
-      const idx = prev.findIndex((o) => o.id === updatedOrder.id || o.orderId === updatedOrder.orderId);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = updatedOrder;
-        return next;
-      }
-      return [updatedOrder, ...prev];
+      const idx = prev.findIndex(same);
+      if (idx < 0) return [serverOrder, ...prev];
+      const next = [...prev];
+      next[idx] = keepPhotoLinks(prev[idx], serverOrder);
+      return next;
     });
-    setSelectedOrder((curr) =>
-      curr && (curr.id === updatedOrder.id || curr.orderId === updatedOrder.orderId)
-        ? updatedOrder
-        : curr
-    );
+    setSelectedOrder((curr) => (same(curr) ? keepPhotoLinks(curr, serverOrder) : curr));
   }, []);
 
   // Fetch online orders strictly from Supabase via server-side admin endpoint
