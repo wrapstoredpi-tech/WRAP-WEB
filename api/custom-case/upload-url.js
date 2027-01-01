@@ -7,7 +7,7 @@
  * active staff (and the service role) can read the bucket afterwards.
  */
 import { serverSupabase } from '../_lib/supabase.js';
-import { checkRateLimit } from '../_lib/rateLimit.js';
+import { checkRateLimit, sendRateLimited } from '../_lib/rateLimit.js';
 import {
   CUSTOM_CASE_BUCKET,
   CUSTOM_CASE_MAX_BYTES,
@@ -22,11 +22,6 @@ export function createUploadUrlHandler({ db = serverSupabase, rateLimiter = chec
       return res.status(405).json({ error: 'Method not allowed. Use POST.' });
     }
 
-    const rate = rateLimiter(req, { limit: 10, windowMs: 60000 });
-    if (rate.isRateLimited) {
-      return res.status(429).json({ error: 'Too many uploads. Please wait a minute and try again.' });
-    }
-
     const { contentType, size } = req.body || {};
     if (!CUSTOM_CASE_TYPES[contentType]) {
       return res.status(400).json({ error: 'Please upload a JPG or PNG photo.' });
@@ -34,6 +29,11 @@ export function createUploadUrlHandler({ db = serverSupabase, rateLimiter = chec
     const bytes = Number(size);
     if (!Number.isFinite(bytes) || bytes <= 0 || bytes > CUSTOM_CASE_MAX_BYTES) {
       return res.status(400).json({ error: 'Photos must be under 15 MB.' });
+    }
+
+    const rate = await rateLimiter(req, { name: 'custom-upload', limit: 20, windowMs: 15 * 60000, db });
+    if (rate.isRateLimited) {
+      return sendRateLimited(res, rate, 'Too many uploads. Please wait a few minutes and try again.');
     }
 
     const path = newCustomImagePath(contentType);

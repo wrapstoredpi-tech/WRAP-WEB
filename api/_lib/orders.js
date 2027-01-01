@@ -81,6 +81,8 @@ function makeHttpError(message, statusCode = 400, code = null) {
   return err;
 }
 
+export const MAX_CART_LINES = 50;
+
 /**
  * Validates cart items against real database prices and stock levels.
  * Prevents client-side price tampering and aggregates overlapping product demand across lines.
@@ -92,6 +94,9 @@ export async function validateAndCalculateCart(
 ) {
   if (!Array.isArray(items) || items.length === 0) {
     throw makeHttpError('Cart is empty.', 400, 'EMPTY_CART');
+  }
+  if (items.length > MAX_CART_LINES) {
+    throw makeHttpError(`An order can have up to ${MAX_CART_LINES} different items.`, 400, 'TOO_MANY_ITEMS');
   }
 
   // Validate state
