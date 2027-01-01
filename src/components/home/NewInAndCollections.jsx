@@ -5,7 +5,7 @@ import { useProductsContext } from '../../context/ProductsContext';
 import { usePhoneContext } from '../../context/PhoneContext';
 import { groupProductsByDesign } from '../../lib/models';
 import { ProductCard } from './ProductCard';
-import { OnRepeatCollections } from './OnRepeatCollections';
+import { TrendingCollections } from './TrendingCollections';
 import { collectionNameToSlug } from '../../config/collections';
 import { CollectionModelModal } from '../collection/CollectionModelModal';
 
@@ -378,7 +378,7 @@ export function NewInAndCollections() {
       {/* ─── TIER B: TRENDING COLLECTIONS (full width) ─────────────────────── */}
       {activeCollections.length > 0 && (
         <div className="mt-16 md:mt-[72px]">
-          <OnRepeatCollections collections={activeCollections} onSelect={handleCollectionClick} />
+          <TrendingCollections collections={activeCollections} onSelect={handleCollectionClick} />
         </div>
       )}
 
