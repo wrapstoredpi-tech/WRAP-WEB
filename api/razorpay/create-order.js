@@ -5,13 +5,18 @@ import {
   linkRazorpayOrder,
   buildShippingAddress,
 } from '../_lib/orders.js';
-import { checkRateLimit } from '../_lib/rateLimit.js';
+import { checkRateLimit, sendRateLimited } from '../_lib/rateLimit.js';
 import { serverSupabase } from '../_lib/supabase.js';
 import { validateCouponForCart } from '../_lib/coupons.js';
-import { holdOrderStock, heldItemsFromCart } from '../_lib/stockHolds.js';
+import { holdOrderStock, heldItemsFromCart, HOLD_MINUTES } from '../_lib/stockHolds.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PINCODE_REGEX = /^\d{6}$/;
+
+// Units one connection can have set aside for it while it pays. Past this the
+// order still goes through, only without a hold: payment checks the stock again
+// and refunds if it is gone.
+export const HOLD_UNITS_PER_CALLER = 40;
 
 function buildCreateOrderFingerprint({
   verifiedOnlineUserId,
@@ -58,9 +63,9 @@ export function createOrderHandler({
     }
 
     // 0. Rate limiting protection
-    const rate = rateLimiter(req, { limit: 25, windowMs: 60000 });
+    const rate = await rateLimiter(req, { name: 'create-order', limit: 40, windowMs: 10 * 60000, db });
     if (rate.isRateLimited) {
-      return res.status(429).json({ error: 'Too many order attempts. Please wait a moment before trying again.' });
+      return sendRateLimited(res, rate, 'Too many order attempts. Please wait a few minutes before trying again.');
     }
 
     try {
@@ -194,7 +199,17 @@ export function createOrderHandler({
           //     pay for the last piece. Tell the second one now, not after paying.
           let holdResult = null;
           try {
-            holdResult = await holdStock(dbOrder.id, { db });
+            const units = heldItemsFromCart(validatedCart.verifiedItems).reduce((sum, it) => sum + it.quantity, 0);
+            const holdAllowance = await rateLimiter(req, {
+              name: 'hold-units',
+              limit: HOLD_UNITS_PER_CALLER,
+              windowMs: HOLD_MINUTES * 60000,
+              cost: Math.max(1, units),
+              db,
+            });
+            holdResult = holdAllowance.isRateLimited
+              ? { held: false, skipped: 'hold_allowance_used' }
+              : await holdStock(dbOrder.id, { db });
           } catch (holdErr) {
             if (!reused) {
               await db.from('online_orders').delete().eq('id', dbOrder.id);

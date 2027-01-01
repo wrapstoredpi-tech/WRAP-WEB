@@ -1,10 +1,18 @@
 import { serverSupabase } from '../_lib/supabase.js';
 import { resolveOptionalCustomerUser } from '../_lib/adminAuth.js';
+import { checkRateLimit, sendRateLimited } from '../_lib/rateLimit.js';
 import {
   isOrderOwnedByUser,
   sanitizeCustomerOrder,
+  sanitizeGuestOrder,
   cancelOrderSafely,
 } from '../_lib/orderManagement.js';
+
+// One answer for "no such order" and "wrong mobile number", so the reply never
+// says which order numbers exist.
+const NOT_FOUND_MESSAGE =
+  "We couldn't find an order with that order number and mobile number. Please check both and try again.";
+const TOO_MANY_MESSAGE = 'Too many order searches. Please wait a while and try again, or sign in to see your orders.';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -12,6 +20,7 @@ export function createOrderLookupHandler({
   db = serverSupabase,
   resolveUser = resolveOptionalCustomerUser,
   cancelOrder = cancelOrderSafely,
+  rateLimiter = checkRateLimit,
 } = {}) {
   return async function handler(req, res) {
     if (!['GET', 'POST'].includes(req.method)) {
@@ -90,11 +99,31 @@ export function createOrderLookupHandler({
         return res.status(400).json({ error: 'Order reference number is required.' });
       }
 
+      // The order id is random and only ever given to the browser that placed
+      // the order. Order numbers run in sequence, so searches by number are
+      // limited per connection and per mobile number.
+      const byId = Boolean(cleanOrderId && UUID_REGEX.test(cleanOrderId));
+      const limits = byId
+        ? [{ name: 'order-by-id', limit: 200, windowMs: 10 * 60000 }]
+        : [{ name: 'order-by-number', limit: 30, windowMs: 10 * 60000 }];
+      if (!byId && cleanPhone.length >= 10) {
+        limits.push({
+          name: 'order-by-number-phone',
+          limit: 20,
+          windowMs: 60 * 60000,
+          subject: cleanPhone.slice(-10),
+        });
+      }
+      for (const limit of limits) {
+        const rate = await rateLimiter(req, { ...limit, db });
+        if (rate.isRateLimited) return sendRateLimited(res, rate, TOO_MANY_MESSAGE);
+      }
+
       let query = db
         .from('online_orders')
         .select('*, online_order_items(*)');
 
-      if (cleanOrderId && UUID_REGEX.test(cleanOrderId)) {
+      if (byId) {
         query = query.eq('id', cleanOrderId);
       } else if (cleanOrderNumber) {
         query = query.eq('order_number', cleanOrderNumber);
@@ -104,11 +133,12 @@ export function createOrderLookupHandler({
 
       const { data: order, error: fetchErr } = await query.maybeSingle();
 
-      if (fetchErr || !order) {
-        return res.status(404).json({ error: 'Order not found. Please verify your order reference.' });
+      if (fetchErr) {
+        console.error('[Order Lookup] Query failed:', fetchErr.message);
+        return res.status(500).json({ error: 'We could not look up your order right now. Please try again.' });
       }
 
-      const isOwner = isOrderOwnedByUser(order, authenticatedUser);
+      const isOwner = Boolean(order) && isOrderOwnedByUser(order, authenticatedUser);
 
       // Customer-initiated cancellation (strictly authenticated owner only, unpaid PENDING/FAILED orders)
       if (action === 'cancel') {
@@ -162,16 +192,14 @@ export function createOrderLookupHandler({
       }
 
       // Guest verification: Caller must provide the 10-digit mobile number matching customer_phone
-      const orderPhone = String(order.customer_phone || '').replace(/\D/g, '');
+      const orderPhone = String(order?.customer_phone || '').replace(/\D/g, '');
       const isPhoneMatch =
         cleanPhone.length >= 10 &&
         orderPhone.length >= 10 &&
         cleanPhone.slice(-10) === orderPhone.slice(-10);
 
-      if (!isOwner && !isPhoneMatch) {
-        return res.status(403).json({
-          error: 'Phone number verification failed. Please enter the 10-digit mobile number used when ordering.',
-        });
+      if (!order || (!isOwner && !isPhoneMatch)) {
+        return res.status(404).json({ error: NOT_FOUND_MESSAGE });
       }
 
       const { data: histRows } = await db
@@ -182,7 +210,9 @@ export function createOrderLookupHandler({
 
       return res.status(200).json({
         success: true,
-        order: sanitizeCustomerOrder(order, histRows || []),
+        order: isOwner || byId
+          ? sanitizeCustomerOrder(order, histRows || [])
+          : sanitizeGuestOrder(order, histRows || []),
       });
     } catch (err) {
       const status = err?.statusCode || 500;

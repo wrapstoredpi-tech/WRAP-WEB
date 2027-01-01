@@ -190,6 +190,23 @@ export function sanitizeCustomerOrder(order, historyRows = []) {
   };
 }
 
+/**
+ * What someone who only knows an order number and a mobile number may see: the
+ * tracking details, without the address, name, email or payment references. The
+ * order id is left out too, because asking by id returns the full order.
+ */
+export function sanitizeGuestOrder(order, historyRows = []) {
+  const {
+    id, contact, delivery, shipping_address, payment_reference, razorpay_payment_id, refund_failure_reason,
+    ...tracking
+  } = sanitizeCustomerOrder(order, historyRows);
+  return {
+    ...tracking,
+    items: tracking.items.map(({ custom_image_path, ...item }) => item),
+    delivery: { state: order.shipping_state },
+  };
+}
+
 export function formatAdminOrder(order, payments = [], historyRows = []) {
   const base = sanitizeCustomerOrder(order, []);
   const latestPayment = Array.isArray(payments) && payments.length > 0
